@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ManagerQuestionsBanner } from '@/components/performance/manager-questions-banner';
+import { ReopenedFormsBanner } from '@/components/performance/reopened-forms-banner';
 import { Plus } from 'lucide-react';
 import { requireUser } from '@/lib/auth/guard';
 import { canManageCycles } from '@/lib/auth/review-access';
@@ -28,7 +29,7 @@ import {
   parseStatusFilter,
 } from '@/lib/performance/cycle-period';
 import type { EmployeePublic } from '@/types/employee';
-import { needsManagerAnswers, type ReviewCycle, type ReviewSubmission } from '@/types/review';
+import { isReopenPending, needsManagerAnswers, type ReviewCycle, type ReviewSubmission } from '@/types/review';
 import { PerformanceComingSoonPopup } from '@/components/performance/coming-soon-popup';
 
 export const metadata = { title: 'Performance evaluation' };
@@ -440,6 +441,7 @@ export default async function PerformancePage({ searchParams }: Props) {
         )}
       </div>
 
+      <ReopenedFormsBanner subs={mySubs.filter((s) => isReopenPending(s))} />
       <ManagerQuestionsBanner subs={mySubs.filter((s) => needsManagerAnswers(s))} />
 
       {isAdmin && adminView.kind === 'tiles' && (() => {

@@ -157,6 +157,9 @@ export interface ReviewSubmissionStored {
 
   submittedAt: FirebaseFirestore.Timestamp | null;
   lockedAt: FirebaseFirestore.Timestamp | null;
+  /** Set when HR reopens a single form (even in a closed cycle): it can be
+   *  filled until this moment, then it is read-only again. */
+  reopenedUntil?: FirebaseFirestore.Timestamp | null;
   createdAt: FirebaseFirestore.Timestamp | FirebaseFirestore.FieldValue;
   updatedAt: FirebaseFirestore.Timestamp | FirebaseFirestore.FieldValue;
 }
@@ -193,8 +196,27 @@ export interface ReviewSubmission {
 
   submittedAt: Date | null;
   lockedAt: Date | null;
+  /** Deadline for a form HR reopened (see ReviewSubmissionStored). */
+  reopenedUntil: Date | null;
   createdAt: Date | null;
   updatedAt: Date | null;
+}
+
+/** A reopened form whose extra time has run out — read-only again. */
+export function isReopenExpired(sub: Pick<ReviewSubmission, 'reopenedUntil'>, now = new Date()): boolean {
+  return !!sub.reopenedUntil && now.getTime() > sub.reopenedUntil.getTime();
+}
+
+/** A reopened form the reviewer still has to fill, before its deadline. */
+export function isReopenPending(
+  sub: Pick<ReviewSubmission, 'reopenedUntil' | 'status'>,
+  now = new Date(),
+): boolean {
+  return (
+    !!sub.reopenedUntil &&
+    !isReopenExpired(sub, now) &&
+    (sub.status === 'not-started' || sub.status === 'in-progress')
+  );
 }
 
 /** Form input — no derived fields, no audit metadata. */

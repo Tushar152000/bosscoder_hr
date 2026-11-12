@@ -48,6 +48,7 @@ function toSubmission(
     managerAnswered: stored.managerAnswered === true,
     submittedAt: tsToDate(stored.submittedAt),
     lockedAt: tsToDate(stored.lockedAt),
+    reopenedUntil: tsToDate(stored.reopenedUntil),
     createdAt: tsToDate(stored.createdAt as FirebaseFirestore.Timestamp),
     updatedAt: tsToDate(stored.updatedAt as FirebaseFirestore.Timestamp),
   };
@@ -425,6 +426,10 @@ function ensureMutable(prev: ReviewSubmissionStored): void {
   }
   if (prev.status === 'locked') {
     throw new Error('This cycle is closed. Form is read-only.');
+  }
+  const until = tsToDate(prev.reopenedUntil);
+  if (until && Date.now() > until.getTime()) {
+    throw new Error('The extra time to fill this form has ended. Form is read-only.');
   }
 }
 

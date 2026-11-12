@@ -6,7 +6,7 @@ import {
   getEmployeeByUserUid,
   listEmployees,
 } from '@/lib/firestore/employees';
-import { needsManagerAnswers, type ReviewSubmission } from '@/types/review';
+import { isReopenExpired, needsManagerAnswers, type ReviewSubmission } from '@/types/review';
 
 /** Founders / HR with the right perm — can see + manage every cycle. */
 export function canManageCycles(user: CurrentUser): boolean {
@@ -114,8 +114,9 @@ export async function canViewSubmission(
  * Can the user fill / submit this form?
  *
  * Strict: ONLY the assigned reviewer can edit, ONLY while the form is
- * `not-started` or `in-progress`. Submitted forms are immutable — even
- * founders cannot reopen them. Locked (cycle-closed) forms are read-only.
+ * `not-started` or `in-progress`. Submitted forms are immutable in the app.
+ * Locked (cycle-closed) forms are read-only. A form HR reopened (by script,
+ * `reopenedUntil` set) is editable until that deadline, even in a closed cycle.
  */
 /**
  * Can the user add the two written answers to a manager-eval they already
@@ -131,5 +132,6 @@ export async function canEditSubmission(
   sub: ReviewSubmission
 ): Promise<boolean> {
   if (sub.status === 'submitted' || sub.status === 'locked') return false;
+  if (isReopenExpired(sub)) return false;
   return isReviewer(_user, sub);
 }

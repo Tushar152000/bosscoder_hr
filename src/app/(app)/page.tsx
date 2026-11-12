@@ -21,6 +21,9 @@ import { DobMissingBanner } from "@/components/home/dob-missing-banner";
 import { AttendanceLiveBanner } from "@/components/home/attendance-live-banner";
 import { HomeHero } from "@/components/home/home-hero";
 import { HomeSidebar } from "@/components/home/home-sidebar";
+import { ReopenedFormsBanner } from "@/components/performance/reopened-forms-banner";
+import { listSubmissionsForReviewer } from "@/lib/firestore/review-submissions";
+import { isReopenPending } from "@/types/review";
 
 export const metadata = { title: "Home" };
 
@@ -32,12 +35,15 @@ export default async function HomePage({
   const user = await requireUser();
   const { error } = await searchParams;
 
-  const [me, hrUser, birthdayEmployees, cardOrder] = await Promise.all([
+  const [me, hrUser, birthdayEmployees, cardOrder, myReviewSubs] = await Promise.all([
     getEmployeeByUserUid(user.uid),
     getHrUser(user.uid),
     listEmployeesForBirthdays(),
     getQuickCardOrder(),
+    listSubmissionsForReviewer(user.email).catch(() => []),
   ]);
+  // Forms HR reopened for this person (with a deadline) — surfaced on Home too.
+  const reopenedForms = myReviewSubs.filter((s) => isReopenPending(s));
 
   const reportingManager = me?.managerId
     ? await getEmployeeById(me.managerId)
@@ -151,6 +157,8 @@ export default async function HomePage({
         )}
 
         <HomeHero firstName={firstName} timeOfDay={timeOfDay} dateLabel={dateLabel} />
+
+        <ReopenedFormsBanner subs={reopenedForms} />
 
         {me && <DobMissingBanner hasDob={!!me.dateOfBirth} />}
 

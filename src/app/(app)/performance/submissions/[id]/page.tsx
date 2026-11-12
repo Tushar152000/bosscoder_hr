@@ -88,7 +88,10 @@ export default async function SubmissionPage({ params, searchParams }: Props) {
     sub.subjectEmployeeId
   );
 
-  const selfEvalSubmitted = pairedSelfEval?.status === 'submitted';
+  // A locked self-eval means its window is over — don't keep the manager
+  // waiting on it (matters for forms reopened after the cycle closed).
+  const selfEvalSubmitted =
+    pairedSelfEval?.status === 'submitted' || pairedSelfEval?.status === 'locked';
 
   return (
     <div className="px-6 md:px-10 py-6 space-y-4">
