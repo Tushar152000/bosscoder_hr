@@ -8,6 +8,8 @@
  * so the browser's time zone can't shift a day.
  */
 
+import { holidayOn } from '@/lib/holidays';
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -59,8 +61,8 @@ function short(iso: string): string {
 }
 
 /**
- * Consecutive working days grouped into runs — a Sunday in between doesn't break a
- * run, so Sat + Mon reads as one stretch.
+ * Consecutive working days grouped into runs — a Sunday or company holiday in
+ * between doesn't break a run, so Sat + Mon reads as one stretch.
  */
 export function groupRuns(dates: string[]): [string, string][] {
   const runs: [string, string][] = [];
@@ -68,7 +70,7 @@ export function groupRuns(dates: string[]): [string, string][] {
     const last = runs[runs.length - 1];
     if (last) {
       let next = addDaysISO(last[1], 1);
-      if (isSundayISO(next)) next = addDaysISO(next, 1);
+      while (next !== d && (isSundayISO(next) || holidayOn(next))) next = addDaysISO(next, 1);
       if (next === d) { last[1] = d; continue; }
     }
     runs.push([d, d]);

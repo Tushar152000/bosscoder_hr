@@ -4,9 +4,10 @@ import { useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { addDaysISO, isSundayISO } from '@/lib/leave-days';
+import { holidayOn } from '@/lib/holidays';
 
 interface Props {
-  /** Selected leave days, sorted (never Sundays or already-taken days). */
+  /** Selected leave days, sorted (never Sundays, holidays or already-taken days). */
   value: string[];
   onChange: (dates: string[]) => void;
   /** Half-day leave: one day, each tap replaces it. */
@@ -31,8 +32,8 @@ const nextMonth = ({ y, m }: YM, delta = 1): YM => {
 
 /**
  * Range calendar for leave, in the style of a date-range picker: tap the first day,
- * then the last day, and every working day in between is selected (Sundays and days
- * already on leave are skipped). Tap the same day twice for a single day; a third tap
+ * then the last day, and every working day in between is selected (Sundays, company
+ * holidays and days already on leave are skipped). Tap the same day twice for a single day; a third tap
  * starts over.
  */
 export function LeaveDatePicker({ value, onChange, single = false, minDate, taken, onPendingChange }: Props) {
@@ -46,7 +47,7 @@ export function LeaveDatePicker({ value, onChange, single = false, minDate, take
     onPendingChange?.(d !== null);
   };
 
-  const blocked = (d: string) => d < minDate || isSundayISO(d) || taken.has(d);
+  const blocked = (d: string) => d < minDate || isSundayISO(d) || !!holidayOn(d) || taken.has(d);
 
   /** Pickable days between a and b, inclusive. */
   function span(a: string, b: string): string[] {
@@ -75,9 +76,10 @@ export function LeaveDatePicker({ value, onChange, single = false, minDate, take
   const ends = previewing
     ? [anchor! <= hover! ? anchor! : hover!, anchor! <= hover! ? hover! : anchor!]
     : [value[0], value[value.length - 1]];
-  // A Sunday with picked days on both sides sits inside the band (greyed, not counted).
+  // A Sunday or holiday with picked days on both sides sits inside the band (greyed, not counted).
   const inRun = (d: string) =>
-    shown.has(d) || (isSundayISO(d) && shown.has(addDaysISO(d, -1)) && shown.has(addDaysISO(d, 1)));
+    shown.has(d) ||
+    ((isSundayISO(d) || !!holidayOn(d)) && shown.has(addDaysISO(d, -1)) && shown.has(addDaysISO(d, 1)));
 
   const canGoBack = `${view.y}-${pad(view.m)}` > minDate.slice(0, 7);
 
@@ -109,6 +111,7 @@ export function LeaveDatePicker({ value, onChange, single = false, minDate, take
           {cells.map((d, i) => {
             if (!d) return <div key={`e${i}`} className="h-10" />;
             const sunday = isSundayISO(d);
+            const holiday = sunday ? undefined : holidayOn(d);
             const past = d < minDate;
             const takenAs = taken.get(d);
             const on = shown.has(d);
@@ -134,24 +137,29 @@ export function LeaveDatePicker({ value, onChange, single = false, minDate, take
                   type="button"
                   onClick={() => pick(d)}
                   onMouseEnter={() => anchor && setHover(d)}
-                  disabled={sunday || past || !!takenAs}
+                  disabled={sunday || !!holiday || past || !!takenAs}
                   aria-pressed={on}
-                  aria-label={`${parseInt(d.slice(8), 10)} ${MONTHS[ym.m - 1]}${sunday ? ', Sunday (off)' : ''}${takenAs ? `, leave already ${takenAs}` : ''}`}
-                  title={sunday ? 'Sunday — weekly off' : takenAs ? `Leave already ${takenAs}` : undefined}
+                  aria-label={`${parseInt(d.slice(8), 10)} ${MONTHS[ym.m - 1]}${sunday ? ', Sunday (off)' : ''}${holiday ? `, ${holiday.name} (holiday)` : ''}${takenAs ? `, leave already ${takenAs}` : ''}`}
+                  title={sunday ? 'Sunday — weekly off' : holiday ? `${holiday.name} — company holiday` : takenAs ? `Leave already ${takenAs}` : undefined}
                   className={cn(
                     'relative flex h-[34px] w-[34px] items-center justify-center rounded-full text-[13px] tabular-nums transition-colors',
                     isEnd && 'bg-[#0C447C] font-semibold text-white shadow-sm',
                     on && !isEnd && 'font-medium text-[#0C447C] hover:bg-[#D6E6FB]',
-                    !on && !sunday && !past && !takenAs && 'text-zinc-700 hover:bg-zinc-100',
+                    !on && !sunday && !holiday && !past && !takenAs && 'text-zinc-700 hover:bg-zinc-100',
                     !on && !past && d === minDate && 'ring-1 ring-inset ring-zinc-300',
                     (sunday || past) && 'cursor-not-allowed text-zinc-300',
                     sunday && run && 'text-[#9DB4D3]',
+                    holiday && !past && 'cursor-not-allowed text-[#B4532A]',
+                    holiday && past && 'cursor-not-allowed text-zinc-300',
                     takenAs && 'cursor-not-allowed text-zinc-400',
                   )}
                 >
                   {parseInt(d.slice(8), 10)}
                   {takenAs && (
                     <span className={cn('absolute bottom-0.5 h-1 w-1 rounded-full', takenAs === 'approved' ? 'bg-[#1D9E75]' : 'bg-[#D85A30]')} />
+                  )}
+                  {holiday && !takenAs && (
+                    <span className={cn('absolute bottom-0.5 h-1 w-1 rounded-full', past ? 'bg-zinc-300' : 'bg-[#E0982F]')} />
                   )}
                 </button>
               </div>
@@ -168,6 +176,7 @@ export function LeaveDatePicker({ value, onChange, single = false, minDate, take
 
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-zinc-100 pt-2 text-[11px] text-zinc-400">
         <span>Sundays are off</span>
+        <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#E0982F]" />Holiday</span>
         <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#D85A30]" />Applied</span>
         <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-[#1D9E75]" />Approved</span>
       </div>

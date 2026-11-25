@@ -7,6 +7,7 @@ import { AttendanceCalendar } from './AttendanceCalendar';
 import { LeaveBalanceCard } from './LeaveBalanceCard';
 import { ApplyLeaveModal } from './ApplyLeaveModal';
 import { MyLeaveRequestsCard } from './MyLeaveRequestsCard';
+import { HolidaysCard } from './HolidaysCard';
 import { getMonthAttendance } from '../actions';
 import type { AttendanceRecord, LeaveBalance, LeaveRequest, LeaveRequestStatus } from '@/types/attendance';
 import { LEAVE_LABELS } from '@/types/attendance';
@@ -107,8 +108,9 @@ export function EmployeeView({
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[300px_1fr]">
 
-        {/* Left — pending status + calendar */}
-        <div className="min-w-0 space-y-3">
+        {/* Right on desktop — pending status + calendar + holidays. Both columns stretch to
+            the same height; the last card in each grows so their bottoms line up. */}
+        <div className="flex min-w-0 flex-col gap-3">
           {pendingCount > 0 && (
             <div className="flex items-center gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5">
               <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
@@ -135,17 +137,19 @@ export function EmployeeView({
               onMonthChange={handleMonthChange}
             />
           </div>
+
+          <HolidaysCard today={today} className="lg:flex-1" />
         </div>
 
         {/* Side column — left on desktop, after the calendar on phones. */}
-        <div className="space-y-4 lg:order-first">
+        <div className="flex flex-col gap-4 lg:order-first">
           <div className="hidden lg:block">{applyButton}</div>
           <LeaveBalanceCard balance={balance} records={records} />
 
       
           <button
             onClick={() => setLeaveModalOpen(true)}
-            className="w-full rounded-[10px] border border-zinc-200 bg-white p-4 text-left transition hover:border-zinc-300 hover:shadow-sm"
+            className="flex w-full flex-col justify-start rounded-[10px] border border-zinc-200 bg-white p-4 text-left transition hover:border-zinc-300 hover:shadow-sm lg:flex-1"
           >
             <div className="mb-3 flex items-center justify-between">
               <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-400">

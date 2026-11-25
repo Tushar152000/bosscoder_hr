@@ -1,4 +1,6 @@
 import type { AttendanceRecord, BalanceKey, LeaveBalance } from '@/types/attendance';
+import { BALANCE_LABELS } from '@/types/attendance';
+import { InfoTip, leaveInfo } from './LeaveInfoTip';
 
 interface Props {
   balance: LeaveBalance;
@@ -113,12 +115,13 @@ function BalanceRow({ cfg, b }: { cfg: BalanceConfig; b: { total: number; used: 
   // Uncapped pools (total 0) have no quota — show a plain count, no progress bar.
   if (b.total === 0) {
     return (
-      <div className="flex items-center justify-between gap-2">
+      <div className="relative flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <IconSquare bg={cfg.iconBg} color={cfg.iconColor}>
             {cfg.icon}
           </IconSquare>
           <span className="text-[12px] text-zinc-600">{cfg.label}</span>
+          <InfoTip label={BALANCE_LABELS[cfg.key]} text={leaveInfo(cfg.key, b.total)} />
         </div>
         <span className="shrink-0 text-[12px] font-medium text-zinc-400">
           {b.used > 0 ? `${b.used} taken` : 'On approval'}
@@ -138,12 +141,13 @@ function BalanceRow({ cfg, b }: { cfg: BalanceConfig; b: { total: number; used: 
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="relative flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <IconSquare bg={cfg.iconBg} color={cfg.iconColor}>
             {cfg.icon}
           </IconSquare>
           <span className="text-[12px] text-zinc-600">{cfg.label}</span>
+          <InfoTip label={BALANCE_LABELS[cfg.key]} text={leaveInfo(cfg.key, b.total)} />
         </div>
         <span
           className={[

@@ -12,6 +12,7 @@ import { isPrivileged } from '@/lib/auth/roles';
 import { sendLeaveRequestEmail } from '@/lib/email/leave-request';
 import { postLeaveUpdateToSlack } from '@/lib/slack';
 import { formatLeaveDates, isSundayISO, isValidISODate, leaveDates } from '@/lib/leave-days';
+import { holidayOn } from '@/lib/holidays';
 import type {
   AttendanceRecord,
   AttendanceStatus,
@@ -291,6 +292,8 @@ export async function applyLeave(data: {
   const raw = data.dates?.length ? data.dates : leaveDates({ fromDate: data.fromDate, toDate: data.toDate });
   if (raw.some((d) => !isValidISODate(d))) return { ok: false, error: 'Invalid date.' };
   if (raw.some(isSundayISO)) return { ok: false, error: 'Sunday is already a day off — remove it from the leave.' };
+  const holiday = raw.map(holidayOn).find(Boolean);
+  if (holiday) return { ok: false, error: `${holiday.name} is a company holiday — remove it from the leave.` };
   const dates = [...new Set(raw)].sort();
   if (dates.length === 0) return { ok: false, error: 'Pick at least one working day.' };
   if (dates.length > MAX_LEAVE_DAYS) return { ok: false, error: `At most ${MAX_LEAVE_DAYS} days in one request.` };
