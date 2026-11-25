@@ -10,6 +10,7 @@ import { writeNotificationsForReviewers } from '@/lib/firestore/notifications';
 import { listHrUsers } from '@/lib/firestore/users';
 import { isPrivileged } from '@/lib/auth/roles';
 import { sendLeaveRequestEmail } from '@/lib/email/leave-request';
+import { postLeaveUpdateToSlack } from '@/lib/slack';
 import { formatLeaveDates, isSundayISO, isValidISODate, leaveDates } from '@/lib/leave-days';
 import type {
   AttendanceRecord,
@@ -40,6 +41,18 @@ const LEAVE_BALANCES = HR.leaveBalances;
 function tsToISO(ts: FirebaseFirestore.Timestamp | null | undefined): string | null {
   if (!ts || typeof ts.toDate !== 'function') return null;
   return ts.toDate().toISOString();
+}
+
+/** Dates ("12 Nov – 14 Nov") and duration ("3 days" / "Half day") for Slack leave posts. */
+function leaveSlackDates(
+  req: { fromDate: string; toDate: string; dates?: string[] },
+  leaveType: LeaveType,
+): { datesLabel: string; durationLabel: string } {
+  const n = leaveDates(req).length;
+  return {
+    datesLabel: formatLeaveDates(req),
+    durationLabel: HALF_DAY_LEAVE_TYPES.has(leaveType) ? 'Half day' : `${n} day${n === 1 ? '' : 's'}`,
+  };
 }
 
 function docToRecord(data: FirebaseFirestore.DocumentData): AttendanceRecord {
@@ -334,6 +347,18 @@ async function notifyManagerOfLeave(data: {
   const applicant = await getEmployeeById(data.employeeId);
   const manager = applicant?.managerId ? await getEmployeeById(applicant.managerId) : null;
 
+  await postLeaveUpdateToSlack({
+    kind: 'requested',
+    employeeName: data.employeeName,
+    employeeEmail: applicant?.email ?? null,
+    department: applicant?.department ?? null,
+    leaveTypeLabel: LEAVE_LABELS[data.leaveType],
+    ...leaveSlackDates(data, data.leaveType),
+    reason: data.reason,
+    managerName: manager?.displayName ?? null,
+    managerEmail: manager?.email ?? null,
+  });
+
   if (manager) {
     recipients.push({ uid: manager.userUid, email: manager.email, displayName: manager.displayName });
   } else {
@@ -583,11 +608,25 @@ export async function approveLeave(leaveId: string): Promise<ActionResult> {
 
   try {
     await batch.commit();
-    revalidatePath('/attendance');
-    return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'Failed to approve leave' };
   }
+
+  const left = (k: BalanceKey) => +Math.max(0, pools[k].total - pools[k].used).toFixed(1);
+  const employee = await getEmployeeById(employeeId).catch(() => null);
+  await postLeaveUpdateToSlack({
+    kind: 'approved',
+    employeeName: employee?.displayName ?? leave.employeeName ?? 'Employee',
+    employeeEmail: employee?.email ?? null,
+    department: employee?.department ?? null,
+    leaveTypeLabel: LEAVE_LABELS[leaveType],
+    ...leaveSlackDates(leave as { fromDate: string; toDate: string; dates?: string[] }, leaveType),
+    decidedBy: user.displayName ?? user.email,
+    balanceLabel: leaveType === 'wfh' ? null : `${left('casual')} casual · ${left('privilege')} privilege`,
+  });
+
+  revalidatePath('/attendance');
+  return { ok: true };
 }
 
 export async function rejectLeave(leaveId: string, rejectionReason?: string): Promise<ActionResult> {
@@ -600,7 +639,8 @@ export async function rejectLeave(leaveId: string, rejectionReason?: string): Pr
   const leaveSnap = await leaveRef.get();
   if (!leaveSnap.exists) return { ok: false, error: 'Leave request not found' };
 
-  if (leaveSnap.data()!.status !== 'pending') {
+  const leave = leaveSnap.data()!;
+  if (leave.status !== 'pending') {
     return { ok: false, error: 'Request already processed' };
   }
 
@@ -611,9 +651,22 @@ export async function rejectLeave(leaveId: string, rejectionReason?: string): Pr
       approvedAt: FieldValue.serverTimestamp(),
       ...(rejectionReason?.trim() && { rejectionReason: rejectionReason.trim() }),
     });
-    revalidatePath('/attendance');
-    return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'Failed to reject leave' };
   }
+
+  const employee = await getEmployeeById(leave.employeeId).catch(() => null);
+  await postLeaveUpdateToSlack({
+    kind: 'rejected',
+    employeeName: employee?.displayName ?? leave.employeeName ?? 'Employee',
+    employeeEmail: employee?.email ?? null,
+    department: employee?.department ?? null,
+    leaveTypeLabel: LEAVE_LABELS[leave.leaveType as LeaveType],
+    ...leaveSlackDates(leave as { fromDate: string; toDate: string; dates?: string[] }, leave.leaveType as LeaveType),
+    decidedBy: user.displayName ?? user.email,
+    rejectionReason: rejectionReason ?? null,
+  });
+
+  revalidatePath('/attendance');
+  return { ok: true };
 }

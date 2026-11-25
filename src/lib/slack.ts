@@ -10,6 +10,8 @@ import { appBaseUrl } from '@/lib/app-url';
  *                               users:read, users:read.email (+ channels:read, groups:read to show channel names).
  *   SLACK_CELEBRATIONS_CHANNEL_ID       Channel ID for birthday / anniversary posts (e.g. #general).
  *   SLACK_CELEBRATIONS_TEST_CHANNEL_ID  Channel ID to try a post first (e.g. #hr-dashboard).
+ *   SLACK_LEAVE_CHANNEL_ID      Channel ID that leave requests / approvals / rejections are posted to
+ *                               (#hr-dashboard). Unset ⇒ leave updates are not posted.
  *
  * Both unset ⇒ every call is a silent no-op. Failures are logged, never thrown, so Slack
  * being down can't break the feature that triggered the notification.
@@ -219,5 +221,121 @@ export async function postCelebrationToSlack(input: {
   } catch (err) {
     console.error('[slack] celebration post error', err);
     return { ok: false, error: "Couldn't reach Slack. Try again." };
+  }
+}
+
+// ── Leave updates (#hr-dashboard) ──────────────────────────────────────────────
+
+interface LeaveSlackBase {
+  employeeName: string;
+  employeeEmail: string | null;
+  department?: string | null;
+  leaveTypeLabel: string;
+  /** e.g. "27 Nov – 28 Nov" */
+  datesLabel: string;
+  /** e.g. "2 days" / "Half day" */
+  durationLabel: string;
+}
+
+export type LeaveSlackEvent =
+  | (LeaveSlackBase & {
+      kind: 'requested';
+      reason: string;
+      managerName: string | null;
+      managerEmail: string | null;
+    })
+  | (LeaveSlackBase & {
+      kind: 'approved' | 'rejected';
+      decidedBy: string;
+      /** e.g. "6 casual · 9 privilege" (approvals only). */
+      balanceLabel?: string | null;
+      rejectionReason?: string | null;
+    });
+
+/** "<@U123>" when the email has a Slack account, otherwise the name in bold. */
+async function mentionFor(email: string | null, name: string): Promise<string> {
+  const id = email ? await slackUserIdForEmail(email) : null;
+  return id ? `<@${id}>` : `*${esc(name)}*`;
+}
+
+function quote(text: string): string {
+  return esc(text).slice(0, 1500).replace(/^/gm, '>');
+}
+
+const LEAVE_STYLE = {
+  requested: { color: '#E0982F', icon: ':spiral_calendar_pad:', title: 'New leave request' },
+  approved: { color: '#1D9E75', icon: ':white_check_mark:', title: 'Leave approved' },
+  rejected: { color: '#D64545', icon: ':x:', title: 'Leave rejected' },
+} as const;
+
+const field = (label: string, value: string) => ({ type: 'mrkdwn', text: `*${label}*\n${value}` });
+
+/**
+ * Post a leave request / approval / rejection to the HR channel as a card: a coloured
+ * bar (amber / green / red), two-column details, the reason quoted, and a link to the
+ * portal. Best-effort like the other Slack calls: never throws, so Slack can't break
+ * applying or approving leave.
+ */
+export async function postLeaveUpdateToSlack(ev: LeaveSlackEvent): Promise<void> {
+  const channel = process.env.SLACK_LEAVE_CHANNEL_ID?.trim();
+  if (!channel || !botToken()) return;
+
+  try {
+    const style = LEAVE_STYLE[ev.kind];
+    const who = await mentionFor(ev.employeeEmail, ev.employeeName);
+
+    const fields = [
+      field('Employee', who),
+      field('Department', esc(ev.department?.trim() || '—')),
+      field('Leave type', esc(ev.leaveTypeLabel)),
+      field('Duration', esc(ev.durationLabel)),
+      field('Dates', esc(ev.datesLabel)),
+    ];
+    let note: { label: string; text: string } | null = null;
+    let fallback: string;
+
+    if (ev.kind === 'requested') {
+      fields.push(
+        field(
+          'Approver',
+          ev.managerName ? await mentionFor(ev.managerEmail, ev.managerName) : 'HR (no manager on record)',
+        ),
+      );
+      if (ev.reason.trim()) note = { label: 'Reason', text: ev.reason.trim() };
+      fallback = `New leave request: ${ev.employeeName} · ${ev.leaveTypeLabel} · ${ev.datesLabel}`;
+    } else if (ev.kind === 'approved') {
+      fields.push(field('Approved by', esc(ev.decidedBy)));
+      if (ev.balanceLabel) fields.push(field('Balance left', esc(ev.balanceLabel)));
+      fallback = `Leave approved: ${ev.employeeName} · ${ev.leaveTypeLabel} · ${ev.datesLabel}`;
+    } else {
+      fields.push(field('Rejected by', esc(ev.decidedBy)));
+      if (ev.rejectionReason?.trim()) note = { label: 'Reason for rejection', text: ev.rejectionReason.trim() };
+      fallback = `Leave rejected: ${ev.employeeName} · ${ev.leaveTypeLabel} · ${ev.datesLabel}`;
+    }
+
+    const blocks: object[] = [
+      { type: 'section', text: { type: 'mrkdwn', text: `${style.icon}  *${style.title}*` } },
+      { type: 'section', fields },
+    ];
+    if (note) blocks.push({ type: 'section', text: { type: 'mrkdwn', text: `*${note.label}*\n${quote(note.text)}` } });
+    blocks.push({
+      type: 'context',
+      elements: [
+        {
+          type: 'mrkdwn',
+          text: `Bosscoder HR portal  ·  <${appBaseUrl()}/attendance|${ev.kind === 'requested' ? 'Review request' : 'Open leave'} →>`,
+        },
+      ],
+    });
+
+    const res = await slackApi('chat.postMessage', {
+      channel,
+      text: fallback,
+      attachments: JSON.stringify([{ color: style.color, blocks }]),
+      unfurl_links: 'false',
+    });
+    if (!res.ok) console.error('[slack] leave post failed:', explain(res.error));
+  } catch (err) {
+    console.error('[slack] leave post error', err);
   }
 }
