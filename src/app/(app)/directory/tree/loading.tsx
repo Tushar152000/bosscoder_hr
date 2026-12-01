@@ -1,8 +1,10 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import { BrandLoaderOverlay } from '@/components/ui/brand-loader';
 
 export default function OrgTreeLoading() {
   return (
     <div className="min-h-screen bg-[#FAFAF7]">
+      <BrandLoaderOverlay />
       <div className="w-full px-4 md:px-10 py-6 space-y-3">
         {/* Breadcrumb */}
         <div className="flex items-center gap-1.5">

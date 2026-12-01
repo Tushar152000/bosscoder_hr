@@ -1,9 +1,11 @@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
+import { BrandLoaderOverlay } from '@/components/ui/brand-loader';
 
 export default function AuditLoading() {
   return (
     <div className="space-y-4">
+      <BrandLoaderOverlay />
       <div className="space-y-2">
         <Skeleton className="h-7 w-32" />
         <Skeleton className="h-4 w-72" />

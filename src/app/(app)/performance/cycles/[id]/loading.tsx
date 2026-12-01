@@ -1,8 +1,10 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import { BrandLoaderOverlay } from '@/components/ui/brand-loader';
 
 export default function CycleLoading() {
   return (
     <div className="px-6 md:px-10 py-6 space-y-6">
+      <BrandLoaderOverlay />
       {/* Breadcrumb */}
       <div className="flex items-center gap-1.5">
         <Skeleton className="h-3 w-8 rounded" />

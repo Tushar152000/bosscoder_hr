@@ -1,3 +1,5 @@
+import { BrandLoaderOverlay } from '@/components/ui/brand-loader';
+
 function Shimmer({ className }: { className?: string }) {
   return (
     <div className={`animate-pulse rounded-md bg-slate-100 ${className ?? ''}`} />
@@ -7,6 +9,7 @@ function Shimmer({ className }: { className?: string }) {
 export default function DirectoryLoading() {
   return (
     <div className="px-6 md:px-10 py-8 space-y-6">
+      <BrandLoaderOverlay />
       {/* Header */}
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-2">

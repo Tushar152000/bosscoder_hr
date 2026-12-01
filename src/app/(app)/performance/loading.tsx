@@ -1,8 +1,10 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import { BrandLoaderOverlay } from '@/components/ui/brand-loader';
 
 export default function PerformanceLoading() {
   return (
     <div className="px-6 md:px-10 py-6 space-y-10">
+      <BrandLoaderOverlay />
 
       {/* Page header */}
       <div className="flex flex-wrap items-center justify-between gap-3">

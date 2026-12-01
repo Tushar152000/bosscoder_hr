@@ -1,9 +1,11 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import { BrandLoaderOverlay } from '@/components/ui/brand-loader';
 
 /** Shimmer placeholder matching the Account page: header, Profile card, Documents list. */
 export default function AccountLoading() {
   return (
     <div className="space-y-6">
+      <BrandLoaderOverlay />
       {/* Breadcrumb + title */}
       <div className="space-y-2">
         <Skeleton shimmer className="h-4 w-36" />

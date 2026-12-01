@@ -1,8 +1,10 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import { BrandLoaderOverlay } from '@/components/ui/brand-loader';
 
 export default function SubmissionLoading() {
   return (
     <div className="flex flex-col h-[calc(100vh-3.5rem)]">
+      <BrandLoaderOverlay />
 
       {/* Fixed top: breadcrumb + header */}
       <div className="flex-shrink-0 px-6 md:px-10 pt-5 pb-3">

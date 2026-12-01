@@ -1,8 +1,10 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import { BrandLoaderOverlay } from '@/components/ui/brand-loader';
 
 export default function AttendanceLoading() {
   return (
     <div className="px-4 pb-8 md:px-10">
+      <BrandLoaderOverlay />
       {/* Header — greeting on the left, action on the right (stacked on mobile) */}
       <div className="flex flex-col gap-4 py-6 md:flex-row md:items-center md:justify-between">
         <div className="space-y-2">

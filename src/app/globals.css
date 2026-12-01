@@ -280,6 +280,41 @@ a,
   }
 }
 
+/*
+  Brand loader (<BrandLoader />) — the Bosscoder logomark drawn stroke-first, then
+  filled, then faded; the four marks (p-top/p-right/p-bottom/p-left) start in turn.
+  Same animation as the learning platform's loader.
+*/
+@keyframes brand-loader-trace {
+  0% { stroke-dashoffset: 1; fill-opacity: 0; stroke-opacity: 1; }
+  40% { stroke-dashoffset: 0; fill-opacity: 0; stroke-opacity: 1; }
+  55% { stroke-dashoffset: 0; fill-opacity: 1; stroke-opacity: 1; }
+  68% { fill-opacity: 1; stroke-opacity: 0; }
+  85% { fill-opacity: 1; stroke-opacity: 0; }
+  100% { stroke-dashoffset: 0; fill-opacity: 0; stroke-opacity: 0; }
+}
+.brand-loader path {
+  stroke-width: 0.45;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  animation: brand-loader-trace 2.6s ease-in-out infinite;
+}
+.brand-loader .p-right path { animation-delay: 0.12s; }
+.brand-loader .p-bottom path { animation-delay: 0.24s; }
+.brand-loader .p-left path { animation-delay: 0.36s; }
+@keyframes brand-loader-breathe {
+  0%, 100% { fill-opacity: 1; }
+  50% { fill-opacity: 0.4; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-loader path {
+    animation: brand-loader-breathe 2.4s ease-in-out infinite;
+    animation-delay: 0s;
+    stroke-opacity: 0;
+    fill-opacity: 1;
+  }
+}
+
 /* Notifications sheet sliding in from the left (home profile panel). */
 @keyframes sheet-in-left {
   from { transform: translateX(-100%); opacity: 0.6; }
