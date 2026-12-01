@@ -315,6 +315,31 @@ a,
   }
 }
 
+/* Feedback widget: panel eases open from the button and back; messages fade up; typing dots. */
+@keyframes feedback-panel-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes feedback-panel-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(8px) scale(0.96); }
+}
+@keyframes feedback-msg-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes feedback-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+.feedback-panel-in { animation: feedback-panel-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.feedback-panel-out { animation: feedback-panel-out 160ms ease-in both; }
+.feedback-msg-in { animation: feedback-msg-in 220ms ease-out both; }
+.feedback-dot { animation: feedback-dot 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .feedback-panel-in, .feedback-panel-out, .feedback-msg-in, .feedback-dot { animation: none; }
+}
+
 /* Notifications sheet sliding in from the left (home profile panel). */
 @keyframes sheet-in-left {
   from { transform: translateX(-100%); opacity: 0.6; }
