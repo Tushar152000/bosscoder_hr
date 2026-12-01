@@ -4,7 +4,9 @@ import { appBaseUrl } from '@/lib/app-url';
 /**
  * Slack integration.
  *
- *   SLACK_FEEDBACK_WEBHOOK_URL  Incoming Webhook for the channel feedback is posted into.
+ *   SLACK_FEEDBACK_CHANNEL_ID   Channel portal feedback is posted to (bot token). Unset ⇒ the
+ *                               HR channel from SLACK_LEAVE_CHANNEL_ID.
+ *   SLACK_FEEDBACK_WEBHOOK_URL  Legacy: Incoming Webhook for feedback, used only when no bot channel is set.
  *   SLACK_BOT_TOKEN             Bot token. Feedback uses it (optionally) to @-mention the sender;
  *                               celebration posts need it. Scopes: chat:write, files:write,
  *                               users:read, users:read.email (+ channels:read, groups:read to show channel names).
@@ -51,44 +53,67 @@ export async function slackUserIdForEmail(email: string): Promise<string | null>
   }
 }
 
+const FEEDBACK_KINDS: { prefix: string; label: string }[] = [
+  { prefix: 'Bug:', label: ':lady_beetle: Bug' },
+  { prefix: 'Idea:', label: ':bulb: Idea' },
+  { prefix: 'Confusing:', label: ':thinking_face: Something confusing' },
+];
+
+/**
+ * Post portal feedback to the HR channel as a card, in the same style as the leave
+ * updates: blue bar, sender in bold (not tagged — HR-only channel), the page it came
+ * from, its type when the sender used a quick-start chip, and the message quoted.
+ *
+ * Channel: SLACK_FEEDBACK_CHANNEL_ID, else the HR channel used for leave updates
+ * (SLACK_LEAVE_CHANNEL_ID). Falls back to the legacy SLACK_FEEDBACK_WEBHOOK_URL if no
+ * bot channel is set. Never throws — the feedback is already saved.
+ */
 export async function postFeedbackToSlack(entry: {
   name: string;
   email: string;
   message: string;
   page: string;
 }): Promise<void> {
+  const channel = (process.env.SLACK_FEEDBACK_CHANNEL_ID || process.env.SLACK_LEAVE_CHANNEL_ID)?.trim();
   const webhook = process.env.SLACK_FEEDBACK_WEBHOOK_URL?.trim();
-  if (!webhook) return;
+  if (!(channel && botToken()) && !webhook) return;
 
   try {
-    const slackId = await slackUserIdForEmail(entry.email);
-    const who = slackId ? `<@${slackId}>` : `*${esc(entry.name)}* (${esc(entry.email)})`;
-    const inboxUrl = `${appBaseUrl()}/feedback`;
+    const kind = FEEDBACK_KINDS.find((k) => entry.message.trimStart().startsWith(k.prefix));
+    const body = kind ? entry.message.trimStart().slice(kind.prefix.length).trim() : entry.message.trim();
+    const fields = [
+      { type: 'mrkdwn', text: `*From*\n*${esc(entry.name)}*` },
+      { type: 'mrkdwn', text: `*Email*\n${esc(entry.email)}` },
+      { type: 'mrkdwn', text: `*Sent from*\n\`${esc(entry.page || '/')}\`` },
+      ...(kind ? [{ type: 'mrkdwn', text: `*Type*\n${kind.label}` }] : []),
+    ];
+    const blocks = [
+      { type: 'section', text: { type: 'mrkdwn', text: ':speech_balloon:  *New portal feedback*' } },
+      { type: 'section', fields },
+      // Quote the message; Slack caps a text block at 3000 chars.
+      { type: 'section', text: { type: 'mrkdwn', text: `*Message*\n${(esc(body || entry.message) || '—').slice(0, 2800).replace(/^/gm, '>')}` } },
+      {
+        type: 'context',
+        elements: [{ type: 'mrkdwn', text: `Bosscoder HR portal  ·  <${appBaseUrl()}/feedback|Open feedback inbox →>` }],
+      },
+    ];
+    const fallback = `New HR portal feedback from ${entry.name}`;
 
-    const res = await fetchWithTimeout(webhook, {
+    if (channel && botToken()) {
+      const res = await slackApi('chat.postMessage', {
+        channel,
+        text: fallback,
+        attachments: JSON.stringify([{ color: '#0C447C', blocks }]),
+        unfurl_links: 'false',
+      });
+      if (!res.ok) console.error('[slack] feedback post failed:', explain(res.error));
+      return;
+    }
+
+    const res = await fetchWithTimeout(webhook!, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text: `New HR portal feedback from ${entry.name}`, // notification preview
-        blocks: [
-          {
-            type: 'section',
-            text: { type: 'mrkdwn', text: `:speech_balloon: *New feedback* from ${who}` },
-          },
-          {
-            type: 'section',
-            // Quote the message; Slack caps a text block at 3000 chars.
-            text: { type: 'mrkdwn', text: esc(entry.message).slice(0, 2900).replace(/^/gm, '>') },
-          },
-          {
-            type: 'context',
-            elements: [
-              { type: 'mrkdwn', text: `Sent from \`${esc(entry.page || '/')}\`` },
-              ...(inboxUrl.startsWith('http') ? [{ type: 'mrkdwn', text: `<${inboxUrl}|Open feedback inbox>` }] : []),
-            ],
-          },
-        ],
-      }),
+      body: JSON.stringify({ text: fallback, attachments: [{ color: '#0C447C', blocks }] }),
     });
     if (!res.ok) console.error('[slack] feedback post failed', res.status, await res.text().catch(() => ''));
   } catch (err) {
@@ -252,11 +277,9 @@ export type LeaveSlackEvent =
       rejectionReason?: string | null;
     });
 
-/** "<@U123>" when the email has a Slack account, otherwise the name in bold. */
-async function mentionFor(email: string | null, name: string): Promise<string> {
-  const id = email ? await slackUserIdForEmail(email) : null;
-  return id ? `<@${id}>` : `*${esc(name)}*`;
-}
+/** Names are shown in bold, not @-tagged: this is an HR-only channel the employee and
+ *  manager usually aren't in, so a tag would only add noise. */
+const bold = (name: string) => `*${esc(name)}*`;
 
 function quote(text: string): string {
   return esc(text).slice(0, 1500).replace(/^/gm, '>');
@@ -272,8 +295,8 @@ const field = (label: string, value: string) => ({ type: 'mrkdwn', text: `*${lab
 
 /**
  * Post a leave request / approval / rejection to the HR channel as a card: a coloured
- * bar (amber / green / red), two-column details, the reason quoted, and a link to the
- * portal. Best-effort like the other Slack calls: never throws, so Slack can't break
+ * bar (amber / green / red), two-column details (names in bold, nobody tagged), the
+ * reason quoted, and a link to the portal. Best-effort like the other Slack calls: never throws, so Slack can't break
  * applying or approving leave.
  */
 export async function postLeaveUpdateToSlack(ev: LeaveSlackEvent): Promise<void> {
@@ -282,7 +305,7 @@ export async function postLeaveUpdateToSlack(ev: LeaveSlackEvent): Promise<void>
 
   try {
     const style = LEAVE_STYLE[ev.kind];
-    const who = await mentionFor(ev.employeeEmail, ev.employeeName);
+    const who = bold(ev.employeeName);
 
     const fields = [
       field('Employee', who),
@@ -298,7 +321,7 @@ export async function postLeaveUpdateToSlack(ev: LeaveSlackEvent): Promise<void>
       fields.push(
         field(
           'Approver',
-          ev.managerName ? await mentionFor(ev.managerEmail, ev.managerName) : 'HR (no manager on record)',
+          ev.managerName ? bold(ev.managerName) : 'HR (no manager on record)',
         ),
       );
       if (ev.reason.trim()) note = { label: 'Reason', text: ev.reason.trim() };
