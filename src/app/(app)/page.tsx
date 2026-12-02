@@ -54,7 +54,7 @@ export default async function HomePage({
   const isFounder = user.roles.includes("founder");
   const isHR = isPrivileged(user.roles);
 
-  // Staged rollout — rollout departments + their reporting managers + HR/founder (see canAccessAttendance).
+  // Every employee + HR/founder (see canAccessAttendance).
   const canSeeAttendance = await canAccessAttendance(user.roles, me ?? null);
   const canManageOffers = user.permissions.includes("manage_offer_letters");
   // HR's onboarding card shows how many submitted forms are waiting to be checked.
