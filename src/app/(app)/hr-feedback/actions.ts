@@ -58,7 +58,7 @@ export async function submitHrFeedbackAction(input: z.input<typeof submitSchema>
         .filter((u) => u.active && hasAnyRole(u.roles, 'hr') && u.uid !== user.uid)
         .map((u) => ({
           uid: u.uid,
-          title: `New feedback for HR · ${CATEGORY_LABEL[category]}`,
+          title: `New query for HR · ${CATEGORY_LABEL[category]}`,
           href: '/hr-feedback/inbox',
           tone: 'info' as const,
         })),
@@ -81,12 +81,12 @@ const updateSchema = z.object({
 /** HR changes the status and (for named feedback) replies to the sender. */
 export async function updateHrFeedbackAction(input: z.input<typeof updateSchema>): Promise<Result> {
   const user = await requireUser();
-  if (!canManageHrFeedback(user)) return { ok: false, error: 'Only HR can update feedback' };
+  if (!canManageHrFeedback(user)) return { ok: false, error: 'Only HR can update queries' };
   const parsed = updateSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check your reply' };
 
   const current = await getHrFeedback(parsed.data.id);
-  if (!current) return { ok: false, error: 'This feedback no longer exists' };
+  if (!current) return { ok: false, error: 'This query no longer exists' };
 
   // Anonymous senders can't be reached, so their feedback never stores a reply.
   const response = current.anonymous ? null : parsed.data.response || null;
@@ -101,9 +101,9 @@ export async function updateHrFeedbackAction(input: z.input<typeof updateSchema>
   if (current.uid) {
     const resolvedNow = parsed.data.status === 'resolved' && current.status !== 'resolved';
     const title = responseChanged && response
-      ? 'HR replied to your feedback'
+      ? 'HR replied to your query'
       : resolvedNow
-      ? 'HR marked your feedback as resolved'
+      ? 'HR resolved your query'
       : null;
     if (title) {
       try {

@@ -11,7 +11,7 @@ import { displayPhotoURL, getHrUser } from '@/lib/firestore/users';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { HrFeedbackSendForm } from '@/components/hr-feedback/send-form';
 
-export const metadata = { title: 'Feedback to HR' };
+export const metadata = { title: 'Ask HR' };
 
 const STEPS: { status: HrFeedbackStatus; label: string }[] = [
   { status: 'new', label: 'Received' },
@@ -68,13 +68,13 @@ export default async function HrFeedbackPage() {
   return (
     <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-6 md:px-10">
       <div className="space-y-1.5">
-        <Breadcrumbs items={[{ label: 'Feedback to HR' }]} />
+        <Breadcrumbs items={[{ label: 'Ask HR' }]} />
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-[22px] font-semibold text-slate-900">Feedback to HR</h1>
+            <h1 className="text-[22px] font-semibold text-slate-900">Ask HR</h1>
             <p className="mt-1 max-w-xl text-[13px] text-slate-500">
-              Share a concern, an idea or a question with the HR team. You can send it with your name or
-              anonymously.
+              Raise a query with the HR team: leave, pay, policies, documents, or a concern. Track it here
+              until it’s resolved. You can send it with your name or anonymously.
             </p>
           </div>
           {isHr && (
@@ -108,12 +108,12 @@ export default async function HrFeedbackPage() {
 
           <section aria-labelledby="your-messages" className="space-y-3">
             <h2 id="your-messages" className="text-[15px] font-semibold text-slate-900">
-              Your messages
+              Your queries
               <span className="ml-1.5 font-normal tabular-nums text-slate-400">{mine.length}</span>
             </h2>
             {mine.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-200 bg-white px-4 py-6 text-center text-[13px] text-slate-500">
-                Messages you send with your name show up here, along with HR’s replies.
+                Queries you send with your name show up here, along with HR’s replies.
               </p>
             ) : (
               <ul className="space-y-3">

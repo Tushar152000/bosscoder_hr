@@ -1,10 +1,11 @@
-/** Shared (client-safe) types and labels for feedback sent to the HR team. */
+/** Shared (client-safe) types and labels for Ask HR queries (stored as hr_feedback). */
 
 export const HR_FEEDBACK_CATEGORIES = [
   'workplace',
   'policy',
   'manager',
   'pay',
+  'documents',
   'idea',
   'other',
 ] as const;
@@ -15,6 +16,7 @@ export const CATEGORY_LABEL: Record<HrFeedbackCategory, string> = {
   policy: 'Policies and leave',
   manager: 'Manager or team',
   pay: 'Pay and benefits',
+  documents: 'Documents and letters',
   idea: 'Idea or suggestion',
   other: 'Something else',
 };
@@ -25,6 +27,7 @@ export const CATEGORY_COLOR: Record<HrFeedbackCategory, string> = {
   policy: '#378ADD',
   manager: '#534AB7',
   pay: '#BA7517',
+  documents: '#B4532A',
   idea: '#0C447C',
   other: '#94A3B8',
 };

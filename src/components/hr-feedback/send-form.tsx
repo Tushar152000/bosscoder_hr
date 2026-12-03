@@ -22,7 +22,7 @@ export function HrFeedbackSendForm({ sender }: { sender: { name: string; initial
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!category) { setError('Pick what this is about'); return; }
+    if (!category) { setError('Pick what your query is about'); return; }
     if (message.trim().length < 10) { setError('Write a little more so HR can act on it'); return; }
     setError(null);
     startSend(async () => {
@@ -46,7 +46,7 @@ export function HrFeedbackSendForm({ sender }: { sender: { name: string; initial
           <p className="mx-auto mt-1 max-w-sm text-[13px] text-slate-500">
             {sent.anonymous
               ? 'Your message was sent without your name. HR can read it but can’t reply to you.'
-              : 'You’ll get a notification when HR replies or resolves it. It’s listed under Your messages.'}
+              : 'You’ll get a notification when HR replies or resolves it. It’s listed under Your queries.'}
           </p>
         </div>
         <button
@@ -91,7 +91,7 @@ export function HrFeedbackSendForm({ sender }: { sender: { name: string; initial
 
       <div>
         <label htmlFor="hr-feedback-message" className="mb-2 block text-[13px] font-semibold text-slate-900">
-          Your message
+          Your query
         </label>
         <textarea
           id="hr-feedback-message"
@@ -99,7 +99,7 @@ export function HrFeedbackSendForm({ sender }: { sender: { name: string; initial
           onChange={(e) => { setMessage(e.target.value); setError(null); }}
           rows={6}
           maxLength={MESSAGE_MAX}
-          placeholder="What happened, or what would you change? Specific examples help HR act on it."
+          placeholder="What do you need from HR? Add details like dates or amounts so HR can help faster."
           className="w-full resize-y rounded-xl border border-slate-200 px-3.5 py-3 text-base leading-relaxed text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#0C447C] focus:ring-2 focus:ring-[#0C447C]/15 sm:text-[14px]"
         />
         <p className="mt-1 text-right text-[11.5px] tabular-nums text-slate-400">
@@ -125,7 +125,7 @@ export function HrFeedbackSendForm({ sender }: { sender: { name: string; initial
           </span>
           <span className="mt-0.5 block text-[12.5px] leading-relaxed text-slate-500">
             Your name, email and department aren’t saved with the message, so HR can’t see who sent it. HR
-            also can’t reply to you, and it won’t appear under Your messages.
+            also can’t reply to you, and it won’t appear under Your queries.
           </span>
         </span>
       </label>
@@ -164,7 +164,7 @@ export function HrFeedbackSendForm({ sender }: { sender: { name: string; initial
           className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#0C447C] px-5 text-[13.5px] font-semibold text-white transition hover:bg-[#0A3A6A] disabled:opacity-60"
         >
           {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          Send to HR
+          Send query
         </button>
       </div>
     </form>

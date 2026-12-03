@@ -130,7 +130,7 @@ export function HrFeedbackInbox({ items }: { items: HrFeedbackItem[] }) {
     <div className="mx-auto w-full max-w-7xl space-y-4 px-4 py-6 md:px-10">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 space-y-1.5">
-          <Breadcrumbs items={[{ label: 'Feedback to HR', href: '/hr-feedback' }, { label: 'HR inbox' }]} />
+          <Breadcrumbs items={[{ label: 'Ask HR', href: '/hr-feedback' }, { label: 'HR inbox' }]} />
           <h1 className="text-[22px] font-semibold text-slate-900">HR inbox</h1>
           <p className="text-[13px] tabular-nums text-slate-500">
             {counts.new} new · {counts['in-review']} in review · {counts.resolved} resolved
@@ -144,7 +144,7 @@ export function HrFeedbackInbox({ items }: { items: HrFeedbackItem[] }) {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search messages and senders"
-            aria-label="Search feedback"
+            aria-label="Search queries"
             className="h-9 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-8 text-base text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#0C447C]/50 focus:ring-2 focus:ring-[#0C447C]/15 sm:text-[13px]"
           />
           {q && (
@@ -207,9 +207,9 @@ export function HrFeedbackInbox({ items }: { items: HrFeedbackItem[] }) {
           <span className="grid h-11 w-11 place-items-center rounded-full bg-slate-100">
             <Inbox className="h-5 w-5 text-slate-400" />
           </span>
-          <p className="text-[14px] font-semibold text-slate-900">No feedback yet</p>
+          <p className="text-[14px] font-semibold text-slate-900">No queries yet</p>
           <p className="max-w-sm text-[13px] text-slate-500">
-            When someone sends feedback from the Feedback to HR page, it lands here.
+            When someone raises a query from the Ask HR page, it lands here.
           </p>
         </div>
       ) : (
@@ -388,13 +388,13 @@ function FeedbackDetail({ item, onBack }: { item: HrFeedbackItem; onBack: () => 
 
         {item.anonymous ? (
           <p className="rounded-lg border border-dashed border-slate-200 bg-white px-3.5 py-3 text-[12.5px] text-slate-500">
-            Replies aren’t available for anonymous feedback. Use the status to track what you’ve done about it.
+            Replies aren’t available for anonymous queries. Use the status to track what you’ve done about it.
           </p>
         ) : (
           <div>
             <label htmlFor={`reply-${item.id}`} className="mb-2 block text-[12px] font-semibold text-slate-900">
               Reply to {firstName}
-              <span className="ml-1.5 font-normal text-slate-400">· {firstName} sees this on their Feedback to HR page</span>
+              <span className="ml-1.5 font-normal text-slate-400">· {firstName} sees this on their Ask HR page</span>
             </label>
             <textarea
               id={`reply-${item.id}`}

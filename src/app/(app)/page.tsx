@@ -19,6 +19,7 @@ import { listOnboarding } from "@/lib/firestore/onboarding";
 import { BirthdayBanner } from "@/components/home/birthday-banner";
 import { DobMissingBanner } from "@/components/home/dob-missing-banner";
 import { AttendanceLiveBanner } from "@/components/home/attendance-live-banner";
+import { AskHrBanner } from "@/components/home/ask-hr-banner";
 import { HomeHero } from "@/components/home/home-hero";
 import { HomeSidebar } from "@/components/home/home-sidebar";
 import { ReopenedFormsBanner } from "@/components/performance/reopened-forms-banner";
@@ -159,6 +160,8 @@ export default async function HomePage({
         <HomeHero firstName={firstName} timeOfDay={timeOfDay} dateLabel={dateLabel} />
 
         <ReopenedFormsBanner subs={reopenedForms} />
+
+        <AskHrBanner />
 
         {me && <DobMissingBanner hasDob={!!me.dateOfBirth} />}
 

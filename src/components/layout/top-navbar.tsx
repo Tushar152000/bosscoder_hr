@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { isAskHrNew } from "@/lib/hr-feedback/announce";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Bell, ChevronDown, ClipboardList, FileText,
-  Home, Inbox, LogOut, UserPlus, Menu, Megaphone, MessageCircle, MessageSquareText,
+  Home, Inbox, LogOut, UserPlus, Menu, Megaphone, MessageCircle, MessageCircleQuestion, MessageSquareText,
   Settings as SettingsIcon, User as UserIcon, Users, X,
 } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
@@ -382,7 +383,7 @@ function UserMenu({
             )}
             {/* Account details, roles and the audit log all live under Settings. */}
             <MenuLink href="/settings" icon={SettingsIcon} label="Settings" />
-            <MenuLink href="/hr-feedback" icon={MessageSquareText} label="Feedback to HR" />
+            <MenuLink href="/hr-feedback" icon={MessageCircleQuestion} label="Ask HR" isNew={isAskHrNew()} />
             {user.hrInboxNew !== undefined && (
               <MenuLink
                 href="/hr-feedback/inbox"
@@ -441,11 +442,14 @@ function MenuLink({
   icon: Icon,
   label,
   badge,
+  isNew,
 }: {
   href: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
   label: string;
   badge?: string;
+  /** A small green "New" tag after the label, for recently launched pages. */
+  isNew?: boolean;
 }) {
   return (
     <Link
@@ -454,6 +458,11 @@ function MenuLink({
     >
       <Icon size={14} className="text-slate-400" />
       {label}
+      {isNew && (
+        <span className="rounded-full bg-[#E1F5EE] px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-[#0F6E56] ring-1 ring-inset ring-[#9FE1CB]">
+          New
+        </span>
+      )}
       {badge && (
         <span className="ml-auto rounded-full bg-[#0C447C] px-1.5 py-px text-[10.5px] font-semibold tabular-nums text-white">
           {badge}
