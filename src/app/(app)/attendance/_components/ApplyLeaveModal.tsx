@@ -12,7 +12,7 @@ import {
 } from '@/types/attendance';
 import { cn } from '@/lib/utils';
 import { formatLeaveDates, leaveDates } from '@/lib/leave-days';
-import { LeaveDatePicker } from './LeaveDatePicker';
+import { LeaveDatePicker, type PickMode } from './LeaveDatePicker';
 import { LeaveBalancePreview } from './LeaveBalancePreview';
 
 interface Props {
@@ -46,6 +46,8 @@ export function ApplyLeaveModal({
   const [dates, setDates] = useState<string[]>([]);
   // First day tapped, waiting for the last one.
   const [pickingEnd, setPickingEnd] = useState(false);
+  // Range (first → last day) or pick separate days one by one.
+  const [pickMode, setPickMode] = useState<PickMode>('range');
   // Bumped by "Clear" to reset the calendar, including a half-chosen range.
   const [pickerKey, setPickerKey] = useState(0);
   const [reason, setReason] = useState('');
@@ -258,16 +260,38 @@ export function ApplyLeaveModal({
           <div className="space-y-2 sm:col-start-1 max-sm:order-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[12px] font-medium text-zinc-700">{isHalfDay ? 'Date' : 'Dates'}</span>
-              {dates.length > 0 && (
-                <button type="button" onClick={() => { setDates([]); setPickingEnd(false); setPickerKey((k) => k + 1); }} className="text-[12px] font-medium text-[#0C447C] hover:underline">
-                  Clear
-                </button>
-              )}
+              <div className="flex items-center gap-3">
+                {dates.length > 0 && (
+                  <button type="button" onClick={() => { setDates([]); setPickingEnd(false); setPickerKey((k) => k + 1); }} className="text-[12px] font-medium text-[#0C447C] hover:underline">
+                    Clear
+                  </button>
+                )}
+                {!isHalfDay && (
+                  <div role="radiogroup" aria-label="How to pick dates" className="inline-flex rounded-lg bg-zinc-100 p-0.5">
+                    {([['range', 'Range'], ['days', 'Pick days']] as const).map(([m, label]) => (
+                      <button
+                        key={m}
+                        type="button"
+                        role="radio"
+                        aria-checked={pickMode === m}
+                        onClick={() => { if (pickMode !== m) { setPickMode(m); setPickingEnd(false); setPickerKey((k) => k + 1); } }}
+                        className={cn(
+                          'rounded-md px-2.5 py-1 text-[11.5px] font-medium transition',
+                          pickMode === m ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500 hover:text-zinc-800',
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             <LeaveDatePicker
-              key={`${isHalfDay ? 'single' : 'range'}-${pickerKey}`}
+              key={`${isHalfDay ? 'single' : pickMode}-${pickerKey}`}
               single={isHalfDay}
+              mode={pickMode}
               value={dates}
               onChange={setDates}
               onPendingChange={setPickingEnd}
@@ -286,6 +310,8 @@ export function ApplyLeaveModal({
                 </>
               ) : isHalfDay ? (
                 'Tap the day.'
+              ) : pickMode === 'days' ? (
+                'Tap each day you need off; tap again to remove it. Sundays don’t count.'
               ) : (
                 'Tap the first day, then the last day. Sundays don’t count.'
               )}

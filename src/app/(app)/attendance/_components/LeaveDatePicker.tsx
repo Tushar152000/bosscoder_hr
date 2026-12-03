@@ -12,6 +12,8 @@ interface Props {
   onChange: (dates: string[]) => void;
   /** Half-day leave: one day, each tap replaces it. */
   single?: boolean;
+  /** 'range': first tap → last tap fills the working days between. 'days': each tap adds or removes one day. */
+  mode?: PickMode;
   /** Earliest pickable day (YYYY-MM-DD). */
   minDate: string;
   /** Days that already have a pending or approved leave — skipped, not pickable. */
@@ -24,6 +26,8 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const pad = (n: number) => String(n).padStart(2, '0');
 
+export type PickMode = 'range' | 'days';
+
 type YM = { y: number; m: number };
 const nextMonth = ({ y, m }: YM, delta = 1): YM => {
   const n = m - 1 + delta;
@@ -31,12 +35,13 @@ const nextMonth = ({ y, m }: YM, delta = 1): YM => {
 };
 
 /**
- * Range calendar for leave, in the style of a date-range picker: tap the first day,
- * then the last day, and every working day in between is selected (Sundays, company
- * holidays and days already on leave are skipped). Tap the same day twice for a single day; a third tap
- * starts over.
+ * Leave calendar. In range mode (the default) it works like a date-range picker:
+ * tap the first day, then the last day, and every working day in between is
+ * selected (Sundays, company holidays and days already on leave are skipped). Tap
+ * the same day twice for a single day; a third tap starts over. In days mode each
+ * tap adds or removes just that day, for scattered days like Fri 18 + Mon 21.
  */
-export function LeaveDatePicker({ value, onChange, single = false, minDate, taken, onPendingChange }: Props) {
+export function LeaveDatePicker({ value, onChange, single = false, mode = 'range', minDate, taken, onPendingChange }: Props) {
   const start = value[0] ?? minDate;
   const [view, setView] = useState<YM>({ y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) });
   const [anchor, setAnchorState] = useState<string | null>(null);
@@ -60,6 +65,10 @@ export function LeaveDatePicker({ value, onChange, single = false, minDate, take
   function pick(d: string) {
     if (blocked(d)) return;
     if (single) { onChange([d]); return; }
+    if (mode === 'days') {
+      onChange(value.includes(d) ? value.filter((x) => x !== d) : [...value, d].sort());
+      return;
+    }
     if (!anchor) {
       setAnchor(d);
       onChange([d]);
@@ -115,7 +124,8 @@ export function LeaveDatePicker({ value, onChange, single = false, minDate, take
             const past = d < minDate;
             const takenAs = taken.get(d);
             const on = shown.has(d);
-            const isEnd = on && (d === ends[0] || d === ends[1]);
+            // Picked one by one, every chosen day is its own filled dot.
+            const isEnd = on && (mode === 'days' || d === ends[0] || d === ends[1]);
             const run = inRun(d);
             const col = i % 7;
             // The band joins neighbours and gets rounded ends where it wraps a row or month.
