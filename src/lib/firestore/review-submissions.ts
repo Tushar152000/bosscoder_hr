@@ -5,6 +5,7 @@ import { HR } from '@/lib/firebase/collections';
 import { decryptOptional, encryptOptional } from '@/lib/crypto/encrypt';
 import {
   computeManagerOverall,
+  isSubmitted,
   type ManagerEvalInput,
   type ReviewSubmission,
   type ReviewSubmissionStored,
@@ -244,7 +245,7 @@ export interface CycleCounts {
 
 /** Totals for a cycle's (current-employee) forms — what the progress cards show. */
 export function countCycleSubmissions(subs: ReviewSubmission[]): CycleCounts {
-  const done = (s: ReviewSubmission) => s.status === 'submitted' || s.status === 'locked';
+  const done = isSubmitted;
   const self = subs.filter((s) => s.kind === 'self');
   const manager = subs.filter((s) => s.kind === 'manager');
   return {
@@ -390,9 +391,10 @@ export async function listSubmittedManagerEvalsForSubject(
     .where('kind', '==', 'manager')
     .where('status', 'in', ['submitted', 'locked'])
     .get();
-  const subs = snap.docs.map((d) =>
-    toSubmission(d.data() as ReviewSubmissionStored, { decryptNotes: false })
-  );
+  // Drop forms locked unsubmitted at cycle close — a draft rating isn't a rating.
+  const subs = snap.docs
+    .map((d) => toSubmission(d.data() as ReviewSubmissionStored, { decryptNotes: false }))
+    .filter(isSubmitted);
   // Sort by submission/lock time ASC. Falls back to createdAt for unsorted.
   subs.sort((a, b) => {
     const at = (a.submittedAt ?? a.lockedAt ?? a.createdAt)?.getTime() ?? 0;

@@ -28,7 +28,7 @@ import {
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { needsManagerAnswers, type ReviewSubmission } from '@/types/review';
+import { isSubmitted, needsManagerAnswers, type ReviewSubmission } from '@/types/review';
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -73,8 +73,8 @@ export default async function CycleDetailPage({ params }: Props) {
   // Founders only see cards where the self-eval is submitted or the eval is already done
   const teamPairs = isFounder
     ? allTeamPairs.filter((p) => {
-        const evalDone = p.managerEval.status === 'submitted' || p.managerEval.status === 'locked';
-        const selfDone = p.selfEval?.status === 'submitted' || p.selfEval?.status === 'locked';
+        const evalDone = isSubmitted(p.managerEval);
+        const selfDone = !!p.selfEval && isSubmitted(p.selfEval);
         return evalDone || selfDone;
       })
     : allTeamPairs;

@@ -6,7 +6,7 @@ import {
   getEmployeeByUserUid,
   listEmployees,
 } from '@/lib/firestore/employees';
-import { isReopenExpired, needsManagerAnswers, type ReviewSubmission } from '@/types/review';
+import { isReopenExpired, isSubmitted, needsManagerAnswers, type ReviewSubmission } from '@/types/review';
 
 /** Founders / HR with the right perm — can see + manage every cycle. */
 export function canManageCycles(user: CurrentUser): boolean {
@@ -97,11 +97,11 @@ export async function canViewSubmission(
   if (!me) return false;
 
   // Manager-eval: the subject can see their own rating ONLY after it's been
-  // submitted (or locked). While the manager is still drafting, it stays
+  // submitted (a draft locked at cycle close doesn't count). While drafting, it stays
   // private. Once submitted, the subject sees the rating + notes, which
   // also feeds their personal performance chart.
   if (sub.kind === 'manager' && sub.subjectEmployeeId === me.employeeId) {
-    return sub.status === 'submitted' || sub.status === 'locked';
+    return isSubmitted(sub);
   }
 
   // Subtree + dept-lead visibility.

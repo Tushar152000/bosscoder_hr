@@ -219,6 +219,15 @@ export function isReopenPending(
   );
 }
 
+/**
+ * Was this form actually submitted? Closing a cycle locks every form, filled in
+ * or not, so `locked` alone doesn't mean submitted: a locked form counts only
+ * if it was submitted before the lock (it has a submittedAt).
+ */
+export function isSubmitted(sub: Pick<ReviewSubmission, 'status' | 'submittedAt'>): boolean {
+  return sub.status === 'submitted' || (sub.status === 'locked' && sub.submittedAt != null);
+}
+
 /** Form input — no derived fields, no audit metadata. */
 export interface SelfEvalInput {
   answers: SelfEvalAnswers;

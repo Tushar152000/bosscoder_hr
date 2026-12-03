@@ -13,6 +13,7 @@ import { colorForName } from '@/lib/directory/colors';
 import {
   MANAGER_RATING_KEYS,
   MANAGER_RATING_LABELS,
+  isSubmitted,
   type ReviewSubmission,
 } from '@/types/review';
 import { fyQuarterStart } from '@/lib/performance/cycle-period';
@@ -312,9 +313,7 @@ function ExpandedPanel({ row }: { row: TeamMemberSummary }) {
   const qs = searchParams.toString();
   const fromUrl = encodeURIComponent(qs ? `${pathname}?${qs}` : pathname);
 
-  const submitted = row.history.filter(
-    (s) => s.status === 'submitted' || s.status === 'locked',
-  );
+  const submitted = row.history.filter(isSubmitted);
   const selected = submitted.find((s) => s.submissionId === selectedId) ?? null;
 
   const ratings = submitted

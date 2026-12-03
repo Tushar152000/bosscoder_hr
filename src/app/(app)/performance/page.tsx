@@ -29,7 +29,7 @@ import {
   parseStatusFilter,
 } from '@/lib/performance/cycle-period';
 import type { EmployeePublic } from '@/types/employee';
-import { isReopenPending, needsManagerAnswers, type ReviewCycle, type ReviewSubmission } from '@/types/review';
+import { isReopenPending, isSubmitted, needsManagerAnswers, type ReviewCycle, type ReviewSubmission } from '@/types/review';
 import { PerformanceComingSoonPopup } from '@/components/performance/coming-soon-popup';
 
 export const metadata = { title: 'Performance evaluation' };
@@ -372,7 +372,7 @@ export default async function PerformancePage({ searchParams }: Props) {
   // Build cycleId → previous cycle's manager rating (for delta in SubmittedCard)
   const prevRatingByCycle: Record<string, number | null> = {};
   const submittedMgrEvals = myMgrEvals
-    .filter((e) => e.status === 'submitted' || e.status === 'locked')
+    .filter(isSubmitted)
     .sort((a, b) => ((a.submittedAt ?? a.createdAt)?.getTime() ?? 0) - ((b.submittedAt ?? b.createdAt)?.getTime() ?? 0));
   for (let i = 1; i < submittedMgrEvals.length; i++) {
     prevRatingByCycle[submittedMgrEvals[i].cycleId] = submittedMgrEvals[i - 1].managerOverallRating;

@@ -1,6 +1,6 @@
 import { DEPARTMENTS } from '@/lib/constants/departments';
 import { formatDate } from '@/lib/format';
-import type { ReviewSubmission, SubmissionStatus } from '@/types/review';
+import { isSubmitted, type ReviewSubmission, type SubmissionStatus } from '@/types/review';
 
 export const UNASSIGNED_DEPT = '— Unassigned —';
 
@@ -11,7 +11,7 @@ export const STATUS_LABEL: Record<SubmissionStatus, string> = {
   locked: 'Locked',
 };
 
-export const isDone = (s: ReviewSubmission) => s.status === 'submitted' || s.status === 'locked';
+export const isDone = (s: ReviewSubmission) => isSubmitted(s);
 
 export interface EvalViewer {
   email: string;
