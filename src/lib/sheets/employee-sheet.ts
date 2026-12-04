@@ -1,0 +1,139 @@
+import 'server-only';
+import crypto from 'crypto';
+import type { EmployeePublic } from '@/types/employee';
+
+/** What the sheet needs from an employee record. */
+export type SheetEmployee = Pick<
+  EmployeePublic,
+  'employeeId' | 'employeeCode' | 'displayName' | 'email' | 'phone' | 'designation' | 'department'
+>;
+
+/**
+ * Keeps the founders' "BossCoder + BST employees" Google Sheet in step with the
+ * HR dashboard: every create / edit / onboarding save upserts that employee's row.
+ *
+ * Sheet columns (row 1 is the header):
+ *   A Emp ID | B Name | C Email | D Phone number | E Designation | F Department |
+ *   G Company | H Charter | I Payroll Run Company
+ *
+ * The dashboard owns A–F and overwrites them. G–I aren't in the database yet, so
+ * they're never written: whatever HR types there by hand stays.
+ *
+ * Emp ID is the employee code (E001…); a record without one yet shows its internal
+ * ID. A row is found by Emp ID (code or internal ID), or failing that by email
+ * (column C), so a row typed in by hand gets claimed rather than duplicated.
+ *
+ * Auth: the Firebase service account (FIREBASE_SERVICE_ACCOUNT). The sheet must be
+ * shared with that account's client_email as Editor.
+ *
+ *   EMPLOYEE_SHEET_ID   Spreadsheet ID. Defaults to the founders' sheet; "off" disables.
+ *
+ * Failures are logged, never thrown: the sheet being unreachable must not stop
+ * HR from saving an employee.
+ */
+
+const DEFAULT_SHEET_ID = '1EwuEBQniECgN_jBLKFE_ez9RH7ngoYPk6kVbonb_qpM';
+const TIMEOUT_MS = 8000;
+const API = 'https://sheets.googleapis.com/v4/spreadsheets';
+
+function sheetId(): string | null {
+  const v = process.env.EMPLOYEE_SHEET_ID?.trim();
+  if (v === 'off') return null;
+  return v || DEFAULT_SHEET_ID;
+}
+
+let cachedToken: { value: string; expires: number } | null = null;
+
+async function accessToken(): Promise<string> {
+  if (cachedToken && cachedToken.expires > Date.now() + 60_000) return cachedToken.value;
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (!raw) throw new Error('FIREBASE_SERVICE_ACCOUNT is not set');
+  const sa = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({
+    iss: sa.client_email,
+    scope: 'https://www.googleapis.com/auth/spreadsheets',
+    aud: 'https://oauth2.googleapis.com/token',
+    iat: now,
+    exp: now + 3600,
+  })}`;
+  const signature = crypto
+    .sign('RSA-SHA256', Buffer.from(unsigned), sa.private_key.replace(/\\n/g, '\n'))
+    .toString('base64url');
+  const res = await call('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion: `${unsigned}.${signature}`,
+    }),
+  });
+  const json = (await res.json()) as { access_token: string; expires_in: number };
+  cachedToken = { value: json.access_token, expires: Date.now() + json.expires_in * 1000 };
+  return json.access_token;
+}
+
+async function call(url: string, init: RequestInit): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { ...init, signal: ctrl.signal });
+    if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 300)}`);
+    return res;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sheets(path: string, init: RequestInit = {}): Promise<Response> {
+  const token = await accessToken();
+  return call(`${API}/${sheetId()}${path}`, {
+    ...init,
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...init.headers },
+  });
+}
+
+/** Title of the first tab (gid 0), quoted for A1 notation. */
+let cachedTab: string | null = null;
+async function tab(): Promise<string> {
+  if (cachedTab) return cachedTab;
+  const res = await sheets('?fields=sheets.properties(sheetId,title,index)');
+  const { sheets: tabs } = (await res.json()) as {
+    sheets: { properties: { sheetId: number; title: string; index: number } }[];
+  };
+  const first = tabs.find((t) => t.properties.sheetId === 0) ?? tabs.sort((a, b) => a.properties.index - b.properties.index)[0];
+  cachedTab = `'${first.properties.title.replace(/'/g, "''")}'`;
+  return cachedTab;
+}
+
+function rowFor(e: SheetEmployee): string[] {
+  return [e.employeeCode ?? e.employeeId, e.displayName, e.email, e.phone ?? '', e.designation ?? '', e.department ?? ''];
+}
+
+/** Insert or update one employee's row (columns A–F). Never throws. */
+export async function syncEmployeeToSheet(employee: SheetEmployee): Promise<void> {
+  if (!sheetId()) return;
+  try {
+    const t = await tab();
+    const res = await sheets(`/values/${encodeURIComponent(`${t}!A2:C`)}?majorDimension=ROWS`);
+    const rows = ((await res.json()) as { values?: string[][] }).values ?? [];
+    const email = employee.email.trim().toLowerCase();
+    const ids = new Set([employee.employeeCode, employee.employeeId].filter(Boolean));
+    let idx = rows.findIndex((r) => ids.has((r[0] ?? '').trim()));
+    if (idx < 0) idx = rows.findIndex((r) => (r[2] ?? '').trim().toLowerCase() === email);
+
+    const body = JSON.stringify({ values: [rowFor(employee)] });
+    if (idx >= 0) {
+      const range = `${t}!A${idx + 2}:F${idx + 2}`;
+      await sheets(`/values/${encodeURIComponent(range)}?valueInputOption=RAW`, { method: 'PUT', body });
+    } else {
+      await sheets(
+        `/values/${encodeURIComponent(`${t}!A:F`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+        { method: 'POST', body },
+      );
+    }
+  } catch (e) {
+    console.error('[employee-sheet] sync failed for', employee.employeeId, e instanceof Error ? e.message : e);
+  }
+}

@@ -6,6 +6,9 @@ export type EmployeeStatus = 'active' | 'on-notice' | 'left';
 /** Storage shape — what lives in Firestore. Sensitive fields are ciphertext. */
 export interface EmployeeStored {
   employeeId: string;
+  /** Human-readable code (E001, E002…), numbered by joining date. Given on
+   *  create; missing only on records made before codes existed. */
+  employeeCode?: string | null;
   userUid: string | null;
   displayName: string;
   email: string;
@@ -87,6 +90,8 @@ export interface EmployeeStored {
 /** Public, non-sensitive fields. Always safe to render. */
 export interface EmployeePublic {
   employeeId: string;
+  /** E001, E002… — null until assigned. */
+  employeeCode: string | null;
   userUid: string | null;
   displayName: string;
   email: string;

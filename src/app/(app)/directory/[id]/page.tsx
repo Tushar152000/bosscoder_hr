@@ -148,6 +148,7 @@ export default async function EmployeeDetailPage({ params, searchParams }: Props
           <div className="bg-white border border-slate-200/70 rounded-xl p-5">
             <p className="text-[13px] font-medium text-slate-900 mb-4">Profile</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
+              <DataRow label="Employee ID" value={employee.employeeCode ?? '—'} />
               <DataRow label="Work email" value={employee.email} />
               {employee.personalEmail && (
                 <DataRow label="Personal email" value={employee.personalEmail} />

@@ -37,6 +37,7 @@ function tsToDate(ts: FirebaseFirestore.Timestamp | null | undefined): Date | nu
 function toPublic(stored: EmployeeStored): EmployeePublic {
   return {
     employeeId: stored.employeeId,
+    employeeCode: stored.employeeCode ?? null,
     userUid: stored.userUid,
     displayName: stored.displayName,
     email: stored.email,
@@ -281,6 +282,42 @@ async function _getAllEmployeesForTree(): Promise<EmployeePublic[]> {
 }
 export const getAllEmployeesForTree = cache(_getAllEmployeesForTree);
 
+/** hr_settings doc holding `{ next }`, the number the next new hire gets. */
+export const EMPLOYEE_CODE_COUNTER = 'employeeCodes';
+
+/** 1 → "E001", 1234 → "E1234". */
+export function formatEmployeeCode(n: number): string {
+  return `E${String(n).padStart(3, '0')}`;
+}
+
+/**
+ * Write a new employee record with the next code from the counter, in one
+ * transaction so two hires saved at once can't share a code. Returns the code.
+ */
+export async function setWithNextEmployeeCode(
+  ref: FirebaseFirestore.DocumentReference,
+  data: object,
+): Promise<string> {
+  const counterRef = adminDb.collection(HR.settings).doc(EMPLOYEE_CODE_COUNTER);
+  return adminDb.runTransaction(async (tx) => {
+    const counter = await tx.get(counterRef);
+    let next = counter.exists ? Number(counter.get('next')) : NaN;
+    if (!Number.isInteger(next) || next < 1) {
+      // No counter yet: carry on after the highest code already given out.
+      const all = await tx.get(adminDb.collection(COL).select('employeeCode'));
+      const used = all.docs
+        .map((d) => /^E(\d+)$/.exec(String(d.get('employeeCode') ?? ''))?.[1])
+        .filter((n): n is string => !!n)
+        .map(Number);
+      next = Math.max(0, ...used) + 1;
+    }
+    const code = formatEmployeeCode(next);
+    tx.set(ref, { ...data, employeeCode: code });
+    tx.set(counterRef, { next: next + 1 }, { merge: true });
+    return code;
+  });
+}
+
 export async function createEmployee(
   input: EmployeeInput,
   actorUid: string
@@ -294,7 +331,7 @@ export async function createEmployee(
     isCreate: true,
     includeSensitive: true,
   });
-  await ref.set(data);
+  await setWithNextEmployeeCode(ref, data);
   const created = await getEmployeeById(employeeId);
   if (!created) throw new Error('Created employee not found');
   return created;

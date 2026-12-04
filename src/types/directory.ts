@@ -3,6 +3,8 @@ import type { EmploymentType, EmployeeStatus } from '@/types/employee';
 /** One row in the employee directory. Everyone appears exactly once. */
 export interface DirectoryPerson {
   id: string;
+  /** Employee code, e.g. "E042". Null until one is assigned. */
+  code: string | null;
   name: string;
   email: string;
   designation: string;

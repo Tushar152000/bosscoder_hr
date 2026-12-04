@@ -178,6 +178,7 @@ export default async function HomePage({
         designation={me?.designation}
         department={me?.department}
         employeeId={me?.employeeId}
+        employeeCode={me?.employeeCode}
         joiningDate={me?.joiningDate}
         photoURL={photoURL}
         userInitials={userInitials}

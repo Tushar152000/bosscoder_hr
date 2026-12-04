@@ -50,7 +50,7 @@ export function DashboardProfile({
   
       {employee && (
         <div className="mt-5 bg-[#FAFAF7] border border-slate-200/70 rounded-lg p-3.5 divide-y divide-slate-200/70">
-          <DetailRow label="Employee ID" value={employee.employeeId} mono />
+          {employee.employeeCode && <DetailRow label="Employee ID" value={employee.employeeCode} mono />}
           <DetailRow label="Designation" value={employee.designation} />
           {!isFounder && employee.department && (
             <DetailRow label="Department" value={employee.department} />

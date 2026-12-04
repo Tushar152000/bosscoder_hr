@@ -100,6 +100,7 @@ function buildPeople(employees: EmployeePublic[], photoByUid: Map<string, string
       initials: initials(e.displayName, e.email),
       joinedAt: formatDate(e.joiningDate),
       joinedISO: e.joiningDate.toISOString(),
+      code: e.employeeCode,
       status: e.status,
       employmentType: e.employmentType,
       photoURL: e.userUid ? (photoByUid.get(e.userUid) ?? null) : null,

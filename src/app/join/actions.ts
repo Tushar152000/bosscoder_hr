@@ -13,6 +13,7 @@ import { documentOwnerKey } from '@/lib/documents-config';
 import { allErrors, normalizeAnswers } from '@/lib/onboarding/validate';
 import { sendOnboardingSubmittedToHr } from '@/lib/email/onboarding';
 import { writeAuditLog } from '@/lib/audit';
+import { syncEmployeeToSheet } from '@/lib/sheets/employee-sheet';
 import type { OnboardingAnswers } from '@/types/onboarding';
 import type { EmployeePublic } from '@/types/employee';
 
@@ -68,6 +69,10 @@ async function save(
   if (!parsed.success) return { ok: false, error: 'Some answers are too long or in the wrong format.' };
   const answers = normalizeAnswers(parsed.data);
   await applyOnboardingAnswers(opened.employee.employeeId, answers);
+  // Phone is the only sheet column the joiner can change.
+  if (answers.phone && answers.phone.trim() !== opened.employee.phone) {
+    await syncEmployeeToSheet({ ...opened.employee, phone: answers.phone.trim() });
+  }
   return { ok: true, employee: opened.employee, answers };
 }
 

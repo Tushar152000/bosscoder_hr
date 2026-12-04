@@ -22,6 +22,7 @@ import { recountCyclesForSubject } from '@/lib/firestore/review-submissions';
 import { saveDocument } from '@/lib/documents/files';
 import { documentOwnerKey } from '@/lib/documents-config';
 import { deleteOnboarding } from '@/lib/firestore/onboarding';
+import { syncEmployeeToSheet } from '@/lib/sheets/employee-sheet';
 
 /**
  * If an employee has no reporting manager → promote them to `manager` role.
@@ -140,6 +141,7 @@ export async function createEmployeeAction(input: EmployeeInput): Promise<Action
 
   try {
     const created = await createEmployee(parsed.data, user.uid);
+    await syncEmployeeToSheet(created);
     const roleMessage = await syncRoleFromManagerId(created.userUid, !!parsed.data.managerId, created.displayName);
     await writeAuditLog({
       actorUid: user.uid,
@@ -175,6 +177,7 @@ export async function updateEmployeeAction(
     // don't let their save wipe what's stored.
     const includeSensitive = await canViewSensitiveFor(user, existing);
     const updated = await updateEmployee(employeeId, parsed.data, user.uid, { includeSensitive });
+    await syncEmployeeToSheet(updated);
     const roleMessage = await syncRoleFromManagerId(updated.userUid, !!parsed.data.managerId, updated.displayName);
     await writeAuditLog({
       actorUid: user.uid,

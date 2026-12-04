@@ -2,6 +2,7 @@ import {
   Briefcase,
   Building2,
   CalendarDays,
+  IdCard,
   UserCircle2,
 } from 'lucide-react';
 import { BirthdayPanel } from '@/components/home/birthday-panel';
@@ -30,6 +31,8 @@ interface HomeSidebarProps {
   designation?: string;
   department?: string;
   employeeId?: string;
+  /** E001, E002… */
+  employeeCode?: string | null;
   joiningDate?: Date;
   photoURL?: string | null;
   userInitials: string;
@@ -45,6 +48,7 @@ export function HomeSidebar({
   displayName,
   designation,
   department,
+  employeeCode,
   joiningDate,
   photoURL,
   userInitials,
@@ -110,6 +114,11 @@ export function HomeSidebar({
         {hasProfile ? (
           <div className="rounded-[8px] border border-slate-200 bg-slate-50/70 overflow-hidden flex-shrink-0">
             <div className="grid divide-y divide-slate-100">
+              {employeeCode && (
+                <InfoRow icon={<IdCard className="w-3.5 h-3.5" />} label="Employee ID">
+                  <span className="truncate tabular-nums">{employeeCode}</span>
+                </InfoRow>
+              )}
               {designation && (
                 <InfoRow icon={<Briefcase className="w-3.5 h-3.5" />} label="Designation">
                   <span className="truncate" title={designation}>{designation}</span>

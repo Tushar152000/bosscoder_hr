@@ -263,7 +263,7 @@ export function DirectoryClient({ people, totalEmployees, totalManagers, canCrea
       if (types.size && !types.has(p.employmentType)) return false;
       if (pending.size && ![...pending].some((k) => p.evals?.[k] === 'pending')) return false;
       if (!q) return true;
-      return [p.name, p.email, p.designation, deptKey(p), p.managerName ?? ''].some((v) => v.toLowerCase().includes(q));
+      return [p.name, p.email, p.designation, deptKey(p), p.managerName ?? '', p.code ?? ''].some((v) => v.toLowerCase().includes(q));
     });
   }, [people, search, depts, statuses, types, canFilterStatus, pending]);
 
@@ -756,6 +756,7 @@ function PersonRow({
             <span className="md:hidden"><StatusPill status={p.status} /></span>
           </Link>
           <p className="truncate text-[12px] text-slate-500">
+            {p.code && <><span className="tabular-nums text-slate-400"><Highlight text={p.code} q={q} /></span> · </>}
             <Highlight text={p.designation} q={q} />
             <span className="md:hidden"> · {deptKey(p)}</span>
           </p>
@@ -836,7 +837,10 @@ function PersonCard({ person: p, q }: { person: DirectoryPerson; q: string }) {
           </span>
         )}
       </Link>
-      <p className="truncate text-[12.5px] text-slate-500"><Highlight text={p.designation} q={q} /></p>
+      <p className="truncate text-[12.5px] text-slate-500">
+        {p.code && <><span className="tabular-nums text-slate-400"><Highlight text={p.code} q={q} /></span> · </>}
+        <Highlight text={p.designation} q={q} />
+      </p>
       <div className="mb-1 mt-2.5 flex flex-wrap gap-1.5">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200/70 px-2 py-px text-[11.5px] font-medium text-slate-700">
           <span className="h-2 w-2 rounded-full" style={{ backgroundColor: deptColor(p.department) }} />
