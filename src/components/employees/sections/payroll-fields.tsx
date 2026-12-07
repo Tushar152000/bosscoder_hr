@@ -9,7 +9,7 @@ export function PayrollFields({ form, set }: { form: EmployeeInput; set: SetTopF
   const text = (v: string) => (v.trim() ? v : null);
   return (
     <>
-      <Field label="Employee ID" optional helpText="As in Razorpay Payroll, e.g. E1122">
+      <Field label="Employee ID" optional helpText="Their Razorpay Payroll ID, e.g. E1122. Leave blank on a new hire to get the next HR ID (HR015…)">
         <input
           type="text"
           className={INPUT_CLASS}

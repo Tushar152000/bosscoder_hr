@@ -3,12 +3,11 @@
  * Run once to backfill; after that the dashboard keeps rows current on every
  * create / edit (src/lib/sheets/employee-sheet.ts).
  *
- * Columns A–I (Emp ID, Name, Email, Phone, Designation, Department, Company,
- * Charter, Payroll Run Company) come from the database; a G–I value the database
- * doesn't have leaves the cell as it is. Emp ID is the payroll ID (Razorpay), or
- * the internal ID for a record without one. Rows are matched by email, then Emp ID;
- * unmatched employees are appended, then the sheet is sorted by department, then name.
- * Rows in the sheet that match no employee are left alone (reported, not deleted).
+ * Columns A–J (Emp ID, Name, Email, Phone, Designation, Department, Company,
+ * Charter, Payroll Run Company, Joining Date) come from the database; a G–I value
+ * the database doesn't have keeps what's in the cell. Emp ID is the Razorpay
+ * payroll ID, or the dashboard one (HR001…). The sheet is rewritten oldest joiner
+ * first (same day: by name); rows that match no employee are kept at the bottom.
  *
  * The sheet must be shared (Editor) with the service account's client_email.
  *
@@ -62,62 +61,61 @@ const meta = await sheets('?fields=sheets.properties(sheetId,title,index)');
 const first = meta.sheets.find((s) => s.properties.sheetId === 0) ?? meta.sheets[0];
 const tab = `'${first.properties.title.replace(/'/g, "''")}'`;
 
-const existing = (await sheets(`/values/${encodeURIComponent(`${tab}!A2:I`)}`)).values ?? [];
+const existing = (await sheets(`/values/${encodeURIComponent(`${tab}!A2:J`)}`)).values ?? [];
 const byId = new Map();
 const byEmail = new Map();
 existing.forEach((r, i) => {
-  if (r[0]?.trim()) byId.set(r[0].trim(), i + 2);
+  if (r[0]?.trim()) byId.set(r[0].trim(), i);
   const em = r[2]?.trim().toLowerCase();
-  if (em) byEmail.set(em, [...(byEmail.get(em) ?? []), i + 2]);
+  if (em) byEmail.set(em, [...(byEmail.get(em) ?? []), i]);
 });
 
-const snap = await admin.firestore().collection('hr_employees').orderBy('displayName').get();
-const updates = [];
-const appends = [];
+/** "YYYY-MM-DD" in India time. */
+const ymd = (ts) => (ts?.toDate ? new Date(ts.toDate().getTime() + 330 * 60_000).toISOString().slice(0, 10) : '');
+
+const snap = await admin.firestore().collection('hr_employees').get();
 const claimed = new Set();
+const out = [];
 for (const d of snap.docs) {
   const e = d.data();
   // Same email can be on two records (duplicates): prefer the row already showing
   // this record's ID, then any unclaimed row with the email, then an ID match.
   const sameEmail = (byEmail.get((e.email ?? '').trim().toLowerCase()) ?? []).filter((n) => !claimed.has(n));
-  const idRow = [byId.get(e.employeeCode), byId.get(e.employeeId)].find((n) => n && !claimed.has(n));
+  const idRow = [byId.get(e.employeeCode), byId.get(e.employeeId)].find((n) => n !== undefined && !claimed.has(n));
   const at = sameEmail.find((n) => n === idRow) ?? sameEmail[0] ?? idRow;
-  const cur = at ? existing[at - 2] ?? [] : [];
-  const row = [
-    e.employeeCode || e.employeeId, e.displayName ?? '', e.email ?? '', e.phone ?? '', e.designation ?? '', e.department ?? '',
-    e.company ?? cur[6] ?? '', e.charter ?? cur[7] ?? '', e.payrollCompany ?? cur[8] ?? '',
-  ];
-  if (at && !claimed.has(at)) {
-    claimed.add(at);
-    updates.push({ range: `${tab}!A${at}:I${at}`, values: [row] });
-  } else {
-    appends.push(row);
-  }
+  if (at !== undefined) claimed.add(at);
+  const cur = at !== undefined ? existing[at] ?? [] : [];
+  out.push({
+    joined: e.joiningDate?.toMillis?.() ?? Number.MAX_SAFE_INTEGER,
+    name: e.displayName ?? '',
+    row: [
+      e.employeeCode || e.employeeId, e.displayName ?? '', e.email ?? '', e.phone ?? '', e.designation ?? '', e.department ?? '',
+      e.company ?? cur[6] ?? '', e.charter ?? cur[7] ?? '', e.payrollCompany ?? cur[8] ?? '', ymd(e.joiningDate),
+    ],
+  });
 }
-const orphans = existing.filter((r, i) => !claimed.has(i + 2) && r.some((c) => c?.trim())).length;
+// Oldest joiner first; same day → by name.
+out.sort((a, b) => a.joined - b.joined || a.name.localeCompare(b.name));
+// Rows that match no employee (typed in by hand) are kept, after everyone else.
+const orphans = existing.filter((r, i) => !claimed.has(i) && r.some((c) => c?.trim()));
+const rows = [...out.map((o) => o.row), ...orphans];
 
 console.log(`Sheet tab: ${first.properties.title} — ${existing.length} existing row(s)`);
-console.log(`Employees: ${snap.size} — update ${updates.length} row(s), append ${appends.length}`);
-if (orphans > 0) console.log(`ℹ️  ${orphans} sheet row(s) match no employee in the dashboard (left as is)`);
-if (DRY_RUN) { console.log('Dry run — nothing written.'); process.exit(0); }
+console.log(`Employees: ${snap.size} — writing ${rows.length} row(s) in joining-date order`);
+if (orphans.length) console.log(`ℹ️  ${orphans.length} sheet row(s) match no employee (kept at the bottom)`);
+if (DRY_RUN) {
+  out.slice(0, 3).concat(out.slice(-2)).forEach((o) => console.log('  ', o.row[9], o.row[0], o.row[1]));
+  console.log('Dry run — nothing written.');
+  process.exit(0);
+}
 
-if (updates.length) {
-  await sheets('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: updates }) });
-}
-if (appends.length) {
-  await sheets(`/values/${encodeURIComponent(`${tab}!A:I`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
-    method: 'POST', body: JSON.stringify({ values: appends }),
-  });
-}
-const lastRow = existing.length + appends.length + 1;
-if (lastRow > 2) {
-  await sheets(':batchUpdate', {
-    method: 'POST',
-    body: JSON.stringify({ requests: [{ sortRange: {
-      range: { sheetId: first.properties.sheetId, startRowIndex: 1, endRowIndex: lastRow },
-      sortSpecs: [{ dimensionIndex: 5, sortOrder: 'ASCENDING' }, { dimensionIndex: 1, sortOrder: 'ASCENDING' }],
-    } }] }),
-  });
+const data = [
+  { range: `${tab}!J1`, values: [['Joining Date']] },
+  { range: `${tab}!A2:J${rows.length + 1}`, values: rows },
+];
+await sheets('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data }) });
+if (existing.length > rows.length) {
+  await sheets(`/values/${encodeURIComponent(`${tab}!A${rows.length + 2}:J${existing.length + 1}`)}:clear`, { method: 'POST', body: '{}' });
 }
 console.log(`✓ Synced ${snap.size} employee(s)`);
 process.exit(0);

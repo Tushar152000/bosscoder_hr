@@ -16,8 +16,8 @@
  *  - Names: the sheet often has first names only, so a name is taken only when the
  *    stored one is a prefix of it (e.g. "Charvi" → "Charvi Madaan"). Other name
  *    differences are reported, not applied.
- *  - Dashboard employees not in the sheet lose any auto-made E0xx code, so every
- *    code on the dashboard is a real payroll ID. They're reported.
+ *  - Dashboard employees not in the sheet are left as they are (their HR001… IDs
+ *    included) and reported.
  *
  * Run:
  *   node --env-file=.env.local scripts/import-employee-sheet.mjs --dry-run
@@ -141,7 +141,6 @@ for (const { doc, row } of matched.values()) {
   u.updatedBy = 'sheet-import';
   updates.push({ ref: doc.ref, u, name: next.displayName });
 }
-const codesToClear = unmatchedDocs.filter((d) => d.get('employeeCode'));
 
 // ── Report ────────────────────────────────────────────────────────────────────
 console.log(`Sheet "${TAB}": ${rows.length} employee(s). Dashboard: ${docs.length}. Matched: ${matched.size}.`);
@@ -152,8 +151,8 @@ if (byNameMatches.length) {
 }
 console.log(`\nIn the sheet but NOT on the dashboard (${notOnDashboard.length}) — not imported:`);
 notOnDashboard.forEach((r) => console.log(`  ${r.code}  ${r.name}  ${r.email}`));
-console.log(`\nOn the dashboard but NOT in the sheet (${unmatchedDocs.length}) — no Emp ID:`);
-unmatchedDocs.forEach((d) => console.log(`  ${d.get('displayName')}  ${d.get('email')}  [${d.get('department') || 'no department'}]`));
+console.log(`\nOn the dashboard but NOT in the sheet (${unmatchedDocs.length}) — left as they are:`);
+unmatchedDocs.forEach((d) => console.log(`  ${d.get('employeeCode') ?? '—'}  ${d.get('displayName')}  ${d.get('email')}  [${d.get('department') || 'no department'}]`));
 console.log(`\nName differences, not applied (${nameNotes.length}):`);
 nameNotes.forEach((n) => console.log(`  ${n}`));
 const blanks = [...matched.values()].map(({ row }) => row).filter((r) => !r.phone || !r.company || !r.charter);
@@ -166,7 +165,6 @@ let batch = db.batch();
 let ops = 0;
 const add = (fn) => { fn(batch); if (++ops === 450) { const b = batch; batch = db.batch(); ops = 0; return b.commit(); } };
 for (const { ref, u } of updates) await add((b) => b.update(ref, u));
-for (const d of codesToClear) await add((b) => b.update(d.ref, { employeeCode: null, updatedAt: admin.firestore.FieldValue.serverTimestamp(), updatedBy: 'sheet-import' }));
 await batch.commit();
-console.log(`\n✓ Updated ${updates.length} employee(s); cleared ${codesToClear.length} auto code(s).`);
+console.log(`\n✓ Updated ${updates.length} employee(s).`);
 process.exit(0);

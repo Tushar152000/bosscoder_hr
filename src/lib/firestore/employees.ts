@@ -295,6 +295,48 @@ async function _getAllEmployeesForTree(): Promise<EmployeePublic[]> {
 }
 export const getAllEmployeesForTree = cache(_getAllEmployeesForTree);
 
+/** hr_settings doc holding `{ next }`: the number the next dashboard ID gets. */
+const HR_CODE_COUNTER = 'employeeCodes';
+
+/** Dashboard-issued Employee ID for someone without a Razorpay one: 1 → "HR001". */
+export function formatHrEmployeeCode(n: number): string {
+  return `HR${String(n).padStart(3, '0')}`;
+}
+
+/**
+ * Write a new employee record. If it has no Employee ID (no Razorpay ID yet), it
+ * gets the next dashboard ID (HR001, HR002…), in the same transaction so two
+ * hires saved at once can't share one. Returns the record's Employee ID.
+ */
+export async function setNewEmployee(
+  ref: FirebaseFirestore.DocumentReference,
+  data: object,
+): Promise<string> {
+  const given = (data as { employeeCode?: string | null }).employeeCode;
+  if (given) {
+    await ref.set(data);
+    return given;
+  }
+  const counterRef = adminDb.collection(HR.settings).doc(HR_CODE_COUNTER);
+  return adminDb.runTransaction(async (tx) => {
+    const counter = await tx.get(counterRef);
+    let next = counter.exists ? Number(counter.get('next')) : NaN;
+    if (!Number.isInteger(next) || next < 1) {
+      // No counter yet: carry on after the highest HR code already given out.
+      const all = await tx.get(adminDb.collection(COL).select('employeeCode'));
+      const used = all.docs
+        .map((d) => /^HR(\d+)$/.exec(String(d.get('employeeCode') ?? ''))?.[1])
+        .filter((n): n is string => !!n)
+        .map(Number);
+      next = Math.max(0, ...used) + 1;
+    }
+    const code = formatHrEmployeeCode(next);
+    tx.set(ref, { ...data, employeeCode: code });
+    tx.set(counterRef, { next: next + 1 }, { merge: true });
+    return code;
+  });
+}
+
 export async function createEmployee(
   input: EmployeeInput,
   actorUid: string
@@ -308,7 +350,7 @@ export async function createEmployee(
     isCreate: true,
     includeSensitive: true,
   });
-  await ref.set(data);
+  await setNewEmployee(ref, data);
   const created = await getEmployeeById(employeeId);
   if (!created) throw new Error('Created employee not found');
   return created;

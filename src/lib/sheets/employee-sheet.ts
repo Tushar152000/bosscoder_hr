@@ -6,7 +6,7 @@ import type { EmployeePublic } from '@/types/employee';
 export type SheetEmployee = Pick<
   EmployeePublic,
   | 'employeeId' | 'employeeCode' | 'displayName' | 'email' | 'phone' | 'designation' | 'department'
-  | 'company' | 'charter' | 'payrollCompany'
+  | 'company' | 'charter' | 'payrollCompany' | 'joiningDate'
 >;
 
 /**
@@ -15,12 +15,16 @@ export type SheetEmployee = Pick<
  *
  * Sheet columns (row 1 is the header):
  *   A Emp ID | B Name | C Email | D Phone number | E Designation | F Department |
- *   G Company | H Charter | I Payroll Run Company
+ *   G Company | H Charter | I Payroll Run Company | J Joining Date (YYYY-MM-DD)
+ *
+ * Rows are in joining-date order (scripts/sync-employee-sheet.mjs sorts them); a
+ * new hire is appended, which keeps that order.
  *
  * The dashboard overwrites A–F. G–I are written from the dashboard too, but a
  * value the dashboard doesn't have yet leaves what's in the cell.
  *
- * Emp ID is the payroll ID (Razorpay); a record without one shows its internal ID.
+ * Emp ID is the Razorpay payroll ID, or a dashboard one (HR001…) for someone
+ * without it; a record with neither shows its internal ID.
  * A row is found by Emp ID, or failing that by email (column C), so a row typed
  * in by hand gets claimed rather than duplicated.
  *
@@ -108,20 +112,26 @@ async function tab(): Promise<string> {
   return cachedTab;
 }
 
-/** A–I for this employee; G–I fall back to `current` (the row's cells now). */
+/** "YYYY-MM-DD" in India time. */
+function ymd(d: Date): string {
+  return new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+}
+
+/** A–J for this employee; G–I fall back to `current` (the row's cells now). */
 function rowFor(e: SheetEmployee, current: string[] = []): string[] {
   return [
     e.employeeCode ?? e.employeeId, e.displayName, e.email, e.phone ?? '', e.designation ?? '', e.department ?? '',
     e.company ?? current[6] ?? '', e.charter ?? current[7] ?? '', e.payrollCompany ?? current[8] ?? '',
+    ymd(e.joiningDate),
   ];
 }
 
-/** Insert or update one employee's row (columns A–I). Never throws. */
+/** Insert or update one employee's row (columns A–J). Never throws. */
 export async function syncEmployeeToSheet(employee: SheetEmployee): Promise<void> {
   if (!sheetId()) return;
   try {
     const t = await tab();
-    const res = await sheets(`/values/${encodeURIComponent(`${t}!A2:I`)}?majorDimension=ROWS`);
+    const res = await sheets(`/values/${encodeURIComponent(`${t}!A2:J`)}?majorDimension=ROWS`);
     const rows = ((await res.json()) as { values?: string[][] }).values ?? [];
     const email = employee.email.trim().toLowerCase();
     const ids = new Set([employee.employeeCode, employee.employeeId].filter(Boolean));
@@ -130,12 +140,12 @@ export async function syncEmployeeToSheet(employee: SheetEmployee): Promise<void
     if (idx < 0) idx = rows.findIndex((r) => (r[2] ?? '').trim().toLowerCase() === email);
 
     if (idx >= 0) {
-      const range = `${t}!A${idx + 2}:I${idx + 2}`;
+      const range = `${t}!A${idx + 2}:J${idx + 2}`;
       const body = JSON.stringify({ values: [rowFor(employee, rows[idx])] });
       await sheets(`/values/${encodeURIComponent(range)}?valueInputOption=RAW`, { method: 'PUT', body });
     } else {
       await sheets(
-        `/values/${encodeURIComponent(`${t}!A:I`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+        `/values/${encodeURIComponent(`${t}!A:J`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
         { method: 'POST', body: JSON.stringify({ values: [rowFor(employee)] }) },
       );
     }
