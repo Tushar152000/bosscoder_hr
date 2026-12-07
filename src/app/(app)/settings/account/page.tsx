@@ -1,5 +1,5 @@
 import { requireUser } from '@/lib/auth/guard';
-import { type Permission } from '@/lib/auth/roles';
+import { isPrivileged, type Permission } from '@/lib/auth/roles';
 import { displayPhotoURL, getHrUser } from '@/lib/firestore/users';
 import { getDocumentsForUser } from '@/lib/firestore/documents';
 import { getEmployeeByUserUid } from '@/lib/firestore/employees';
@@ -102,7 +102,9 @@ export default async function AccountPage() {
                 <ProfileRow label="Employee ID" value={me.employeeCode ?? 'Not set — ask HR'} copyable={!!me.employeeCode} />
                 <ProfileRow label="Company" value={me.company ?? '—'} />
                 <ProfileRow label="Charter" value={me.charter ?? '—'} />
-                <ProfileRow label="Payroll run company" value={me.payrollCompany ?? '—'} />
+                {isPrivileged(user.roles) && (
+                  <ProfileRow label="Payroll run company" value={me.payrollCompany ?? '—'} />
+                )}
               </>
             )}
           </dl>

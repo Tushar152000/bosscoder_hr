@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import { Lock, Pencil } from 'lucide-react';
 import { requireUser } from '@/lib/auth/guard';
 import { canEditEmployees, canViewEmployee, canViewSensitiveFor } from '@/lib/auth/employee-access';
+import { isPrivileged } from '@/lib/auth/roles';
 import { getEmployeeById, getEmployeeFull, listEmployees } from '@/lib/firestore/employees';
 import { getHrUser, listHrUsers } from '@/lib/firestore/users';
 import { getIdDocuments } from '@/lib/firestore/documents';
@@ -151,7 +152,9 @@ export default async function EmployeeDetailPage({ params, searchParams }: Props
               <DataRow label="Employee ID" value={employee.employeeCode ?? '—'} />
               <DataRow label="Company" value={employee.company ?? '—'} />
               <DataRow label="Charter" value={employee.charter ?? '—'} />
-              <DataRow label="Payroll run company" value={employee.payrollCompany ?? '—'} />
+              {isPrivileged(user.roles) && (
+                <DataRow label="Payroll run company" value={employee.payrollCompany ?? '—'} />
+              )}
               <DataRow label="Work email" value={employee.email} />
               {employee.personalEmail && (
                 <DataRow label="Personal email" value={employee.personalEmail} />
