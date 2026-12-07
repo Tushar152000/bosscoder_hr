@@ -38,6 +38,9 @@ function toPublic(stored: EmployeeStored): EmployeePublic {
   return {
     employeeId: stored.employeeId,
     employeeCode: stored.employeeCode ?? null,
+    company: stored.company ?? null,
+    charter: stored.charter ?? null,
+    payrollCompany: stored.payrollCompany ?? null,
     userUid: stored.userUid,
     displayName: stored.displayName,
     email: stored.email,
@@ -160,6 +163,10 @@ function inputToStored(
   const exit = input.exitDate ? new Date(input.exitDate) : null;
   return {
     employeeId: meta.employeeId,
+    employeeCode: input.employeeCode?.trim() || null,
+    company: input.company?.trim() || null,
+    charter: input.charter?.trim() || null,
+    payrollCompany: input.payrollCompany?.trim() || null,
     userUid: input.userUid,
     displayName: input.displayName.trim(),
     email: input.email.trim().toLowerCase(),
@@ -262,6 +269,12 @@ async function _getEmployeeById(employeeId: string): Promise<EmployeePublic | nu
 }
 export const getEmployeeById = cache(_getEmployeeById);
 
+/** The employee holding this payroll ID, other than `exceptId`; null if none. */
+export async function findEmployeeIdByCode(code: string, exceptId?: string): Promise<string | null> {
+  const snap = await adminDb.collection(COL).where('employeeCode', '==', code.trim()).limit(2).get();
+  return snap.docs.map((d) => d.id).find((id) => id !== exceptId) ?? null;
+}
+
 export async function getEmployeeFull(employeeId: string): Promise<EmployeeFull | null> {
   const snap = await adminDb.collection(COL).doc(employeeId).get();
   if (!snap.exists) return null;
@@ -282,42 +295,6 @@ async function _getAllEmployeesForTree(): Promise<EmployeePublic[]> {
 }
 export const getAllEmployeesForTree = cache(_getAllEmployeesForTree);
 
-/** hr_settings doc holding `{ next }`, the number the next new hire gets. */
-export const EMPLOYEE_CODE_COUNTER = 'employeeCodes';
-
-/** 1 → "E001", 1234 → "E1234". */
-export function formatEmployeeCode(n: number): string {
-  return `E${String(n).padStart(3, '0')}`;
-}
-
-/**
- * Write a new employee record with the next code from the counter, in one
- * transaction so two hires saved at once can't share a code. Returns the code.
- */
-export async function setWithNextEmployeeCode(
-  ref: FirebaseFirestore.DocumentReference,
-  data: object,
-): Promise<string> {
-  const counterRef = adminDb.collection(HR.settings).doc(EMPLOYEE_CODE_COUNTER);
-  return adminDb.runTransaction(async (tx) => {
-    const counter = await tx.get(counterRef);
-    let next = counter.exists ? Number(counter.get('next')) : NaN;
-    if (!Number.isInteger(next) || next < 1) {
-      // No counter yet: carry on after the highest code already given out.
-      const all = await tx.get(adminDb.collection(COL).select('employeeCode'));
-      const used = all.docs
-        .map((d) => /^E(\d+)$/.exec(String(d.get('employeeCode') ?? ''))?.[1])
-        .filter((n): n is string => !!n)
-        .map(Number);
-      next = Math.max(0, ...used) + 1;
-    }
-    const code = formatEmployeeCode(next);
-    tx.set(ref, { ...data, employeeCode: code });
-    tx.set(counterRef, { next: next + 1 }, { merge: true });
-    return code;
-  });
-}
-
 export async function createEmployee(
   input: EmployeeInput,
   actorUid: string
@@ -331,7 +308,7 @@ export async function createEmployee(
     isCreate: true,
     includeSensitive: true,
   });
-  await setWithNextEmployeeCode(ref, data);
+  await ref.set(data);
   const created = await getEmployeeById(employeeId);
   if (!created) throw new Error('Created employee not found');
   return created;
@@ -436,6 +413,10 @@ export const getDescendantEmployeeIds = cache(_getDescendantEmployeeIds);
 
 export function emptyEmployeeInput(): EmployeeInput {
   return {
+    employeeCode: null,
+    company: null,
+    charter: null,
+    payrollCompany: null,
     displayName: '',
     email: '',
     personalEmail: null,
@@ -461,6 +442,10 @@ export function emptyEmployeeInput(): EmployeeInput {
 
 export function fullToInput(emp: EmployeeFull): EmployeeInput {
   return {
+    employeeCode: emp.employeeCode,
+    company: emp.company,
+    charter: emp.charter,
+    payrollCompany: emp.payrollCompany,
     displayName: emp.displayName,
     email: emp.email,
     personalEmail: emp.personalEmail,

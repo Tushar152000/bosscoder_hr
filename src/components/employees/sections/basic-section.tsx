@@ -56,7 +56,7 @@ export function BasicSection({ form, set, managers }: Props) {
             onChange={(e) => set('department', e.target.value)}
           >
             <option value="" disabled>Select a department…</option>
-            {DEPARTMENTS.map((d) => (
+            {[...DEPARTMENTS, ...(form.department && !(DEPARTMENTS as readonly string[]).includes(form.department) ? [form.department] : [])].map((d) => (
               <option key={d} value={d}>{d}</option>
             ))}
           </select>

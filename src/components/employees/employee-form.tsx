@@ -17,6 +17,7 @@ import { Field, INPUT_CLASS } from '@/components/forms/field';
 import { PhoneField } from '@/components/forms/phone-field';
 import { SectionHeader } from '@/components/forms/section-header';
 import { DEPARTMENTS } from '@/lib/constants/departments';
+import { PayrollFields } from '@/components/employees/sections/payroll-fields';
 import { createEmployeeAction, updateEmployeeAction } from '@/app/(app)/directory/actions';
 import {
   EMPLOYEE_STATUSES,
@@ -152,7 +153,7 @@ export function EmployeeForm({ mode, initial, employeeId, managers, canEditSensi
               required
             >
               <option value="" disabled>Select a department…</option>
-              {DEPARTMENTS.map((d) => (
+              {[...DEPARTMENTS, ...(form.department && !(DEPARTMENTS as readonly string[]).includes(form.department) ? [form.department] : [])].map((d) => (
                 <option key={d} value={d}>{d}</option>
               ))}
             </select>
@@ -221,6 +222,7 @@ export function EmployeeForm({ mode, initial, employeeId, managers, canEditSensi
               required
             />
           </Field>
+          <PayrollFields form={form} set={set} />
           <Field label="Birthday" optional helpText="Only month and day are saved — year is never stored">
             <input
               type="date"

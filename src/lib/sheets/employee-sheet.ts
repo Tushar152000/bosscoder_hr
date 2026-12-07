@@ -5,7 +5,8 @@ import type { EmployeePublic } from '@/types/employee';
 /** What the sheet needs from an employee record. */
 export type SheetEmployee = Pick<
   EmployeePublic,
-  'employeeId' | 'employeeCode' | 'displayName' | 'email' | 'phone' | 'designation' | 'department'
+  | 'employeeId' | 'employeeCode' | 'displayName' | 'email' | 'phone' | 'designation' | 'department'
+  | 'company' | 'charter' | 'payrollCompany'
 >;
 
 /**
@@ -16,12 +17,12 @@ export type SheetEmployee = Pick<
  *   A Emp ID | B Name | C Email | D Phone number | E Designation | F Department |
  *   G Company | H Charter | I Payroll Run Company
  *
- * The dashboard owns A–F and overwrites them. G–I aren't in the database yet, so
- * they're never written: whatever HR types there by hand stays.
+ * The dashboard overwrites A–F. G–I are written from the dashboard too, but a
+ * value the dashboard doesn't have yet leaves what's in the cell.
  *
- * Emp ID is the employee code (E001…); a record without one yet shows its internal
- * ID. A row is found by Emp ID (code or internal ID), or failing that by email
- * (column C), so a row typed in by hand gets claimed rather than duplicated.
+ * Emp ID is the payroll ID (Razorpay); a record without one shows its internal ID.
+ * A row is found by Emp ID, or failing that by email (column C), so a row typed
+ * in by hand gets claimed rather than duplicated.
  *
  * Auth: the Firebase service account (FIREBASE_SERVICE_ACCOUNT). The sheet must be
  * shared with that account's client_email as Editor.
@@ -107,30 +108,35 @@ async function tab(): Promise<string> {
   return cachedTab;
 }
 
-function rowFor(e: SheetEmployee): string[] {
-  return [e.employeeCode ?? e.employeeId, e.displayName, e.email, e.phone ?? '', e.designation ?? '', e.department ?? ''];
+/** A–I for this employee; G–I fall back to `current` (the row's cells now). */
+function rowFor(e: SheetEmployee, current: string[] = []): string[] {
+  return [
+    e.employeeCode ?? e.employeeId, e.displayName, e.email, e.phone ?? '', e.designation ?? '', e.department ?? '',
+    e.company ?? current[6] ?? '', e.charter ?? current[7] ?? '', e.payrollCompany ?? current[8] ?? '',
+  ];
 }
 
-/** Insert or update one employee's row (columns A–F). Never throws. */
+/** Insert or update one employee's row (columns A–I). Never throws. */
 export async function syncEmployeeToSheet(employee: SheetEmployee): Promise<void> {
   if (!sheetId()) return;
   try {
     const t = await tab();
-    const res = await sheets(`/values/${encodeURIComponent(`${t}!A2:C`)}?majorDimension=ROWS`);
+    const res = await sheets(`/values/${encodeURIComponent(`${t}!A2:I`)}?majorDimension=ROWS`);
     const rows = ((await res.json()) as { values?: string[][] }).values ?? [];
     const email = employee.email.trim().toLowerCase();
     const ids = new Set([employee.employeeCode, employee.employeeId].filter(Boolean));
+    // ID first (the same email can be on two records); then email, for a row typed by hand.
     let idx = rows.findIndex((r) => ids.has((r[0] ?? '').trim()));
     if (idx < 0) idx = rows.findIndex((r) => (r[2] ?? '').trim().toLowerCase() === email);
 
-    const body = JSON.stringify({ values: [rowFor(employee)] });
     if (idx >= 0) {
-      const range = `${t}!A${idx + 2}:F${idx + 2}`;
+      const range = `${t}!A${idx + 2}:I${idx + 2}`;
+      const body = JSON.stringify({ values: [rowFor(employee, rows[idx])] });
       await sheets(`/values/${encodeURIComponent(range)}?valueInputOption=RAW`, { method: 'PUT', body });
     } else {
       await sheets(
-        `/values/${encodeURIComponent(`${t}!A:F`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
-        { method: 'POST', body },
+        `/values/${encodeURIComponent(`${t}!A:I`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
+        { method: 'POST', body: JSON.stringify({ values: [rowFor(employee)] }) },
       );
     }
   } catch (e) {

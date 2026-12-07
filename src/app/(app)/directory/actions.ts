@@ -9,6 +9,7 @@ import {
   createEmployee,
   deactivateEmployee,
   deleteEmployee,
+  findEmployeeIdByCode,
   getEmployeeById,
   updateEmployee,
 } from '@/lib/firestore/employees';
@@ -69,7 +70,13 @@ const addressSchema = z.object({
   pincode: z.string().max(12).nullable(),
 });
 
+const optionalText = (max: number) => z.string().trim().max(max).nullable().default(null);
+
 const employeeInputSchema = z.object({
+  employeeCode: optionalText(20),
+  company: optionalText(40),
+  charter: optionalText(120),
+  payrollCompany: optionalText(40),
   displayName: z.string().min(1, 'Name required').max(120),
   email: z.string().email().max(160),
   personalEmail: z.string().email().max(160).nullable(),
@@ -126,6 +133,15 @@ const employeeInputSchema = z.object({
     .optional(),
 });
 
+/** Error message if another employee already has this payroll ID. */
+async function codeClash(code: string | null, exceptId?: string): Promise<string | null> {
+  if (!code) return null;
+  const other = await findEmployeeIdByCode(code, exceptId);
+  if (!other) return null;
+  const who = await getEmployeeById(other);
+  return `Employee ID ${code} already belongs to ${who?.displayName ?? 'another employee'}.`;
+}
+
 export type ActionResult =
   | { ok: true; employeeId: string; roleMessage?: string }
   | { ok: false; error: string };
@@ -140,6 +156,8 @@ export async function createEmployeeAction(input: EmployeeInput): Promise<Action
   }
 
   try {
+    const clash = await codeClash(parsed.data.employeeCode);
+    if (clash) return { ok: false, error: clash };
     const created = await createEmployee(parsed.data, user.uid);
     await syncEmployeeToSheet(created);
     const roleMessage = await syncRoleFromManagerId(created.userUid, !!parsed.data.managerId, created.displayName);
@@ -173,6 +191,8 @@ export async function updateEmployeeAction(
   try {
     const existing = await getEmployeeById(employeeId);
     if (!existing) return { ok: false, error: 'Employee not found' };
+    const clash = await codeClash(parsed.data.employeeCode, employeeId);
+    if (clash) return { ok: false, error: clash };
     // Editors who can't see the encrypted fields got them blank in the form —
     // don't let their save wipe what's stored.
     const includeSensitive = await canViewSensitiveFor(user, existing);

@@ -2,7 +2,6 @@ import 'server-only';
 import { adminAuth, adminDb, FieldValue, Timestamp } from '@/lib/firebase/admin';
 import { HR } from '@/lib/firebase/collections';
 import { adoptPendingDocuments } from '@/lib/documents/files';
-import { setWithNextEmployeeCode } from '@/lib/firestore/employees';
 import { syncEmployeeToSheet } from '@/lib/sheets/employee-sheet';
 import {
   defaultPermissionsForRoles,
@@ -177,7 +176,7 @@ async function linkEmployeeAndBackfillSubmissions(args: {
     const ref = adminDb.collection(HR.employees).doc();
     const name = displayName ?? email.split('@')[0];
     const tokens = buildSearchTokens(name, email);
-    const stub = {
+    await ref.set({
       employeeId: ref.id,
       userUid: uid,
       displayName: name,
@@ -205,11 +204,13 @@ async function linkEmployeeAndBackfillSubmissions(args: {
       updatedAt: FieldValue.serverTimestamp(),
       createdBy: 'system',
       updatedBy: 'system',
-    };
-    const employeeCode = await setWithNextEmployeeCode(ref, stub);
+    });
     await syncEmployeeToSheet({
       employeeId: ref.id,
-      employeeCode,
+      employeeCode: null,
+      company: null,
+      charter: null,
+      payrollCompany: null,
       email,
       displayName: name,
       phone: null,

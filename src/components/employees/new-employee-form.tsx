@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DEPARTMENTS } from '@/lib/constants/departments';
+import { PayrollFields } from '@/components/employees/sections/payroll-fields';
 import { createEmployeeAction } from '@/app/(app)/directory/actions';
 import { sendOnboardingAction } from '@/app/(app)/onboarding/actions';
 import { toast } from 'sonner';
@@ -349,7 +350,7 @@ function BasicSection({
             onChange={(e) => set('department', e.target.value)}
           >
             <option value="" disabled>Select a department…</option>
-            {DEPARTMENTS.map((d) => (
+            {[...DEPARTMENTS, ...(form.department && !(DEPARTMENTS as readonly string[]).includes(form.department) ? [form.department] : [])].map((d) => (
               <option key={d} value={d}>{d}</option>
             ))}
           </select>
@@ -440,6 +441,7 @@ function EmploymentSection({
             onChange={(e) => set('joiningDate', e.target.value)}
           />
         </Field>
+        <PayrollFields form={form} set={set} />
         <Field
           label="Exit date"
           optional
@@ -658,6 +660,10 @@ function ReviewSection({
             ['Type', form.employmentType],
             ['Status', form.status],
             ['Joining date', form.joiningDate || '—'],
+            ['Employee ID', form.employeeCode || '—'],
+            ['Company', form.company || '—'],
+            ['Charter', form.charter || '—'],
+            ['Payroll run company', form.payrollCompany || '—'],
             ...(form.exitDate ? [['Exit date', form.exitDate] as [string, string]] : []),
           ]}
         />

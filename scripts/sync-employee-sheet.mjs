@@ -3,11 +3,11 @@
  * Run once to backfill; after that the dashboard keeps rows current on every
  * create / edit (src/lib/sheets/employee-sheet.ts).
  *
- * Columns A–F (Emp ID, Name, Email, Phone, Designation, Department) come from the
- * database. G–I (Company, Charter, Payroll Run Company) are never touched.
- * Emp ID is the employee code (E001…), or the internal ID for a record without one.
- * Rows are matched by code, internal ID, or email; unmatched employees are appended,
- * then the sheet is sorted by Emp ID (whole rows move, so G–I stay with their person).
+ * Columns A–I (Emp ID, Name, Email, Phone, Designation, Department, Company,
+ * Charter, Payroll Run Company) come from the database; a G–I value the database
+ * doesn't have leaves the cell as it is. Emp ID is the payroll ID (Razorpay), or
+ * the internal ID for a record without one. Rows are matched by email, then Emp ID;
+ * unmatched employees are appended, then the sheet is sorted by department, then name.
  * Rows in the sheet that match no employee are left alone (reported, not deleted).
  *
  * The sheet must be shared (Editor) with the service account's client_email.
@@ -62,12 +62,13 @@ const meta = await sheets('?fields=sheets.properties(sheetId,title,index)');
 const first = meta.sheets.find((s) => s.properties.sheetId === 0) ?? meta.sheets[0];
 const tab = `'${first.properties.title.replace(/'/g, "''")}'`;
 
-const existing = (await sheets(`/values/${encodeURIComponent(`${tab}!A2:C`)}`)).values ?? [];
+const existing = (await sheets(`/values/${encodeURIComponent(`${tab}!A2:I`)}`)).values ?? [];
 const byId = new Map();
 const byEmail = new Map();
 existing.forEach((r, i) => {
   if (r[0]?.trim()) byId.set(r[0].trim(), i + 2);
-  if (r[2]?.trim()) byEmail.set(r[2].trim().toLowerCase(), i + 2);
+  const em = r[2]?.trim().toLowerCase();
+  if (em) byEmail.set(em, [...(byEmail.get(em) ?? []), i + 2]);
 });
 
 const snap = await admin.firestore().collection('hr_employees').orderBy('displayName').get();
@@ -76,11 +77,19 @@ const appends = [];
 const claimed = new Set();
 for (const d of snap.docs) {
   const e = d.data();
-  const row = [e.employeeCode || e.employeeId, e.displayName ?? '', e.email ?? '', e.phone ?? '', e.designation ?? '', e.department ?? ''];
-  const at = byId.get(e.employeeCode) ?? byId.get(e.employeeId) ?? byEmail.get((e.email ?? '').trim().toLowerCase());
+  // Same email can be on two records (duplicates): prefer the row already showing
+  // this record's ID, then any unclaimed row with the email, then an ID match.
+  const sameEmail = (byEmail.get((e.email ?? '').trim().toLowerCase()) ?? []).filter((n) => !claimed.has(n));
+  const idRow = [byId.get(e.employeeCode), byId.get(e.employeeId)].find((n) => n && !claimed.has(n));
+  const at = sameEmail.find((n) => n === idRow) ?? sameEmail[0] ?? idRow;
+  const cur = at ? existing[at - 2] ?? [] : [];
+  const row = [
+    e.employeeCode || e.employeeId, e.displayName ?? '', e.email ?? '', e.phone ?? '', e.designation ?? '', e.department ?? '',
+    e.company ?? cur[6] ?? '', e.charter ?? cur[7] ?? '', e.payrollCompany ?? cur[8] ?? '',
+  ];
   if (at && !claimed.has(at)) {
     claimed.add(at);
-    updates.push({ range: `${tab}!A${at}:F${at}`, values: [row] });
+    updates.push({ range: `${tab}!A${at}:I${at}`, values: [row] });
   } else {
     appends.push(row);
   }
@@ -96,7 +105,7 @@ if (updates.length) {
   await sheets('/values:batchUpdate', { method: 'POST', body: JSON.stringify({ valueInputOption: 'RAW', data: updates }) });
 }
 if (appends.length) {
-  await sheets(`/values/${encodeURIComponent(`${tab}!A:F`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
+  await sheets(`/values/${encodeURIComponent(`${tab}!A:I`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, {
     method: 'POST', body: JSON.stringify({ values: appends }),
   });
 }
@@ -106,7 +115,7 @@ if (lastRow > 2) {
     method: 'POST',
     body: JSON.stringify({ requests: [{ sortRange: {
       range: { sheetId: first.properties.sheetId, startRowIndex: 1, endRowIndex: lastRow },
-      sortSpecs: [{ dimensionIndex: 0, sortOrder: 'ASCENDING' }],
+      sortSpecs: [{ dimensionIndex: 5, sortOrder: 'ASCENDING' }, { dimensionIndex: 1, sortOrder: 'ASCENDING' }],
     } }] }),
   });
 }

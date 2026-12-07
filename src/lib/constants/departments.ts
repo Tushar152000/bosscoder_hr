@@ -5,21 +5,24 @@
  * but the UI uses this list for selection and access scoping.
  */
 export const DEPARTMENTS = [
-  'HR & Finance',
-  'Sales SDE',
-  'Sales DSML',
-  'Sales BST',
-  'Sales Operations',
+  // As in the founders' employee sheet / payroll (Dec 2026).
+  'Human Resources',
+  'Finance',
+  'Marketing',
+  'Design',
+  'Sales',
+  'Operations',
   'Product',
-  'Operations - SDE',
-  'Operations - DSML',
-  'Video Editors',
-  'Graphic Designers',
-  'Performance Marketing',
-  'Organic and Influencer Marketing',
-  'Website Tech',
-  'Product Tech',
+  'Technology',
+  'Placement',
+  'Placement + Tech',
+  'Leadership',
 ] as const;
+
+/** Which company someone works for. */
+export const COMPANIES = ['BCA', 'BST', 'Both'] as const;
+/** Company that runs their payroll. */
+export const PAYROLL_COMPANIES = ['BCA', 'BST'] as const;
 
 export type Department = (typeof DEPARTMENTS)[number];
 
