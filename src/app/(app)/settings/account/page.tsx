@@ -97,6 +97,14 @@ export default async function AccountPage() {
           <dl className="divide-y divide-slate-100">
             <ProfileRow label="Display name" value={displayName} />
             <ProfileRow label="Email" value={user.email} copyable />
+            {me && (
+              <>
+                <ProfileRow label="Employee ID" value={me.employeeCode ?? 'Not set — ask HR'} copyable={!!me.employeeCode} />
+                <ProfileRow label="Company" value={me.company ?? '—'} />
+                <ProfileRow label="Charter" value={me.charter ?? '—'} />
+                <ProfileRow label="Payroll run company" value={me.payrollCompany ?? '—'} />
+              </>
+            )}
           </dl>
         </div>
       </section>
