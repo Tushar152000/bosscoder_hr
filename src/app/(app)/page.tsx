@@ -18,6 +18,8 @@ import { getQuickCardOrder } from "@/lib/firestore/hr-settings";
 import { listOnboarding } from "@/lib/firestore/onboarding";
 import { BirthdayBanner } from "@/components/home/birthday-banner";
 import { DobMissingBanner } from "@/components/home/dob-missing-banner";
+import { PhoneMissingBanner } from "@/components/home/phone-missing-banner";
+import { isValidMobile } from "@/lib/phone";
 import { AttendanceLiveBanner } from "@/components/home/attendance-live-banner";
 import { AskHrBanner } from "@/components/home/ask-hr-banner";
 import { HomeHero } from "@/components/home/home-hero";
@@ -162,6 +164,8 @@ export default async function HomePage({
         <ReopenedFormsBanner subs={reopenedForms} />
 
         <AskHrBanner />
+
+        {me && !isValidMobile(me.phone) && <PhoneMissingBanner hasWrongNumber={!!me.phone} />}
 
         {me && <DobMissingBanner hasDob={!!me.dateOfBirth} />}
 

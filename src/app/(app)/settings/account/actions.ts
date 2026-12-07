@@ -7,6 +7,10 @@ import { docFirestoreId } from '@/lib/firestore/documents';
 import { saveDocument } from '@/lib/documents/files';
 import type { DocumentType } from '@/lib/firestore/documents';
 import { revalidatePath } from 'next/cache';
+import { isValidMobile, toE164 } from '@/lib/phone';
+import { writeAuditLog } from '@/lib/audit';
+import { syncEmployeeToSheet } from '@/lib/sheets/employee-sheet';
+import type { EmployeeStored } from '@/types/employee';
 
 export async function updateDobAction(formData: FormData): Promise<void> {
   const user = await requireUser();
@@ -134,4 +138,45 @@ export async function deleteDocumentAction(formData: FormData): Promise<void> {
   }
 
   revalidatePath('/settings/account');
+}
+
+/** Save your own mobile number (Settings → Account). Also updates the founders' sheet. */
+export async function updateMyPhoneAction(
+  phone: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await requireUser();
+  if (!isValidMobile(phone)) return { ok: false, error: 'Enter a valid mobile number.' };
+  const e164 = toE164(phone);
+
+  const snap = await adminDb.collection(HR.employees).where('userUid', '==', user.uid).limit(1).get();
+  if (snap.empty) return { ok: false, error: 'No employee record is linked to your account — contact HR.' };
+  const ref = snap.docs[0].ref;
+
+  await ref.update({ phone: e164, updatedAt: FieldValue.serverTimestamp(), updatedBy: user.uid });
+  await writeAuditLog({
+    actorUid: user.uid,
+    actorEmail: user.email,
+    action: 'employee.update',
+    resource: { type: 'employee', id: ref.id },
+    metadata: { field: 'phone', self: true },
+  });
+
+  const e = (await ref.get()).data() as EmployeeStored;
+  await syncEmployeeToSheet({
+    employeeId: ref.id,
+    employeeCode: e.employeeCode ?? null,
+    displayName: e.displayName,
+    email: e.email,
+    phone: e164,
+    designation: e.designation,
+    department: e.department,
+    company: e.company ?? null,
+    charter: e.charter ?? null,
+    payrollCompany: e.payrollCompany ?? null,
+    joiningDate: e.joiningDate.toDate(),
+  });
+
+  revalidatePath('/settings/account');
+  revalidatePath('/');
+  return { ok: true };
 }

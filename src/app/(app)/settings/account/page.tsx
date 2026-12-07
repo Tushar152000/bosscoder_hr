@@ -9,6 +9,7 @@ import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { AvatarUploader } from '@/components/settings/avatar-uploader';
 import { DocumentsSection } from '@/components/settings/documents-section';
 import { DobSection } from '@/components/settings/dob-section';
+import { PhoneSection } from '@/components/settings/phone-section';
 import type { DocumentRecord } from '@/components/settings/documents-section';
 
 export const metadata = { title: 'Account · Settings' };
@@ -112,6 +113,8 @@ export default async function AccountPage() {
       </section>
 
       <DocumentsSection initialDocs={initialDocs} />
+
+      {me && <PhoneSection phone={me.phone} />}
 
       {me && <DobSection dateOfBirth={me.dateOfBirth ?? null} />}
 
