@@ -1,4 +1,5 @@
 import { Moon, Sun } from 'lucide-react';
+import { daysUntilChristmas, isChristmasSeason } from '@/lib/festive';
 
 interface HomeHeroProps {
   firstName: string;
@@ -26,6 +27,22 @@ export function HomeHero({ firstName, timeOfDay, dateLabel }: HomeHeroProps) {
       <p className="mt-1 text-[13px] text-slate-600 md:text-[14px]">
         Here&apos;s an overview of your workspace today.
       </p>
+      <ChristmasNote />
     </div>
+  );
+}
+
+/** "🎄 Christmas is a company holiday — Fri, 25 Dec · 16 days to go", until the day itself. */
+function ChristmasNote() {
+  if (!isChristmasSeason()) return null;
+  const days = daysUntilChristmas();
+  if (days === null) return null;
+  const when = days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+  return (
+    <p className="mt-3 inline-flex flex-wrap items-center gap-1.5 rounded-full border border-red-100 bg-red-50 px-3 py-1 text-[12px] font-medium text-[#B01E31]">
+      {days === 0
+        ? '🎄 Merry Christmas! Today is a company holiday.'
+        : `🎄 Christmas (25 Dec) is a company holiday — ${when}`}
+    </p>
   );
 }

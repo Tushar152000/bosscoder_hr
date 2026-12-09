@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { SantaHat } from '@/components/festive/santa-hat';
 import { Camera, ImagePlus, Loader2, Trash2 } from 'lucide-react';
 import { useAvatarUpload } from '@/components/settings/avatar-uploader';
 import { useDialog } from '@/components/ui/modal';
@@ -9,13 +10,15 @@ interface Props {
   photoURL?: string | null;
   userInitials: string;
   avatarBg: string;
+  /** Christmas season: wear a Santa cap. */
+  festive?: boolean;
 }
 
 /**
  * Home profile-panel avatar. With a photo, clicking opens a small menu
  * (upload new / remove); without one, it goes straight to the file picker.
  */
-export function ProfileAvatarUpload({ photoURL, userInitials, avatarBg }: Props) {
+export function ProfileAvatarUpload({ photoURL, userInitials, avatarBg, festive = false }: Props) {
   const { error, isPending, openPicker, removePhoto, resolvePhoto, input } = useAvatarUpload();
   const { confirm, dialog } = useDialog();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -87,6 +90,9 @@ export function ProfileAvatarUpload({ photoURL, userInitials, avatarBg }: Props)
         >
           {isPending ? <Loader2 className="h-5 w-5 animate-spin text-white" /> : <Camera className="h-5 w-5 text-white" />}
         </span>
+        {festive && (
+          <SantaHat className="z-10" style={{ width: 44, left: -10, top: -22, transform: 'rotate(-18deg)' }} />
+        )}
         {/* Small camera badge so it's discoverable on touch screens (no hover) */}
         <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-white text-[#0C447C] shadow ring-1 ring-slate-200">
           <Camera className="h-3.5 w-3.5" />

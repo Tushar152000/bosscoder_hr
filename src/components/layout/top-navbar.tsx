@@ -13,6 +13,8 @@ import * as Popover from "@radix-ui/react-popover";
 import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 import { BosscoderLogo } from "@/assets/images/BosscoderLogo";
+import { SantaHat } from "@/components/festive/santa-hat";
+import { isChristmasSeason } from "@/lib/festive";
 import { initials, cn } from "@/lib/utils";
 import { useDialog } from "@/components/ui/modal";
 import { NotificationsSheet } from "@/components/notifications/notifications-sheet";
@@ -112,8 +114,9 @@ export function TopNavbar({ user, notifications = [] }: Props) {
         <div className="h-full  mx-auto px-4 md:px-10 flex items-center justify-between gap-4">
 
 
-          <Link href="/" aria-label="Home" className="shrink-0">
+          <Link href="/" aria-label="Home" className="relative shrink-0">
             <BosscoderLogo width={150} height={35} />
+            {isChristmasSeason() && <SantaHat style={{ left: '4%', width: '17%', top: 2, transform: 'translateY(-60%) rotate(-14deg)' }} />}
           </Link>
 
           <div className="flex items-center gap-2">

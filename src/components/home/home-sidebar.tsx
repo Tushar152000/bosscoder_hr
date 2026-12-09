@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { BirthdayPanel } from '@/components/home/birthday-panel';
 import { ProfileAvatarUpload } from '@/components/home/profile-avatar-upload';
+import { isChristmasSeason } from '@/lib/festive';
 import { initials } from '@/lib/utils';
 import { colorForName } from '@/lib/directory/colors';
 import { formatDate } from '@/lib/format';
@@ -74,7 +75,7 @@ export function HomeSidebar({
 
         <div className="relative flex flex-col items-center text-center gap-3">
           {/* Avatar — click to upload a new photo */}
-          <ProfileAvatarUpload photoURL={photoURL} userInitials={userInitials} avatarBg={avatarBg} />
+          <ProfileAvatarUpload photoURL={photoURL} userInitials={userInitials} avatarBg={avatarBg} festive={isChristmasSeason()} />
 
           {/* Name */}
           <div className="w-full min-w-0 px-1">

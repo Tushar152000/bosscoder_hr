@@ -5,6 +5,8 @@ import about_heroImage from '@/assets/images/teams/about_heroImg2.webp';
 import about_heroImage3 from '@/assets/images/teams/about_heroImg3.webp';
 import about_heroImage4 from '@/assets/images/teams/about_heroImg4.webp';
 import main_img from '@/assets/images/teams/about_heroImg1.webp';
+import { SantaHat } from '@/components/festive/santa-hat';
+import { isChristmasSeason } from '@/lib/festive';
 
 export function LoginLeftPanel() {
   return (
@@ -13,7 +15,10 @@ export function LoginLeftPanel() {
       <div className="absolute -bottom-20 -left-20 w-64 h-64 rounded-full bg-white/[0.03]" />
 
       <div className="relative z-10">
-        <Image src={bosscoder_logo} alt="Bosscoder" width={150} height={72} />
+        <span className="relative inline-block">
+          <Image src={bosscoder_logo} alt="Bosscoder" width={150} height={72} />
+          {isChristmasSeason() && <SantaHat style={{ left: '4%', width: '17%', top: 0, transform: 'translateY(-60%) rotate(-14deg)' }} />}
+        </span>
       </div>
 
       <div className="relative z-10 hidden md:grid grid-cols-3 grid-rows-[auto_auto] gap-2 my-8">
