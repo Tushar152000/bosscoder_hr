@@ -386,3 +386,42 @@ a,
 @media (prefers-reduced-motion: reduce) {
   .snowman-body, .snowman-wave, .snowman-lid, .snowman-flake { animation: none; }
 }
+/* The snowman strolls along the top of the Stay connected card and back, waddling. */
+.snowman-stroll { left: 0; animation: snowman-stroll 24s ease-in-out infinite; }
+@keyframes snowman-stroll {
+  0%, 4% { left: 0; }
+  46%, 54% { left: calc(100% - 110px); }
+  96%, 100% { left: 0; }
+}
+.snowman-stroll .snowman-body:not(.snowman-hop) { animation-duration: 0.9s; }
+@media (prefers-reduced-motion: reduce) {
+  .snowman-stroll { animation: none; left: auto; right: 1rem; }
+}
+
+/* Home banner, Christmas season: Santa's sleigh crosses the top every 16s; snow drifts down. */
+.hero-sleigh { position: absolute; top: 0.4rem; left: -170px; animation: hero-sleigh 16s linear 1s infinite; }
+@keyframes hero-sleigh {
+  0% { left: -170px; }
+  55% { left: 100%; }
+  100% { left: 100%; }
+}
+.hero-sleigh-bob { animation: hero-sleigh-bob 1.3s ease-in-out infinite alternate; }
+@keyframes hero-sleigh-bob {
+  from { transform: translateY(0) rotate(-4deg); }
+  to { transform: translateY(8px) rotate(2deg); }
+}
+.hero-flake { opacity: 0; animation-name: hero-snow; animation-timing-function: linear; animation-iteration-count: infinite; }
+@keyframes hero-snow {
+  0% { transform: translate(0, -6px); opacity: 0; }
+  15% { opacity: 0.55; }
+  100% { transform: translate(14px, 190px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-sleigh, .hero-flake { display: none; }
+}
+
+/* Fine grain over a coloured surface (Home banner). White noise, faint. */
+.grain-overlay {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}

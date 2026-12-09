@@ -188,8 +188,12 @@ export default async function HomePage({
         {/* On desktop it stops short of the right edge so the floating Feedback
             button sits beside it rather than over the icons. */}
         <div className="relative mt-auto pt-2 md:mr-32">
-          {/* Christmas season: a snowman standing on the card's top edge. */}
-          {isChristmasSeason() && <Snowman className="absolute bottom-full right-10 -mb-3 hidden md:inline-block" />}
+          {/* Christmas season: a snowman strolling along the card's top edge. */}
+          {isChristmasSeason() && (
+            <div className="pointer-events-none absolute inset-x-6 bottom-full -mb-3 hidden h-[140px] md:block">
+              <Snowman className="snowman-stroll absolute bottom-0" />
+            </div>
+          )}
           <HomeSocials />
         </div>
         <FeedbackWidget firstName={firstName} />
