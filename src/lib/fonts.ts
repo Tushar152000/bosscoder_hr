@@ -1,10 +1,12 @@
-import localFont from 'next/font/local';
+import { Plus_Jakarta_Sans } from 'next/font/google';
 
-/** Montserrat (bold/extra-bold) for big display headings. Files ship in public/fonts. */
-export const displayFont = localFont({
-  src: [
-    { path: '../../public/fonts/montserrat-latin-700-normal.ttf', weight: '700', style: 'normal' },
-    { path: '../../public/fonts/montserrat-latin-800-normal.ttf', weight: '800', style: 'normal' },
-  ],
+/**
+ * Plus Jakarta Sans for big display headings (login headline). Next.js downloads
+ * it at build time and serves it from our own domain — no request to Google at
+ * runtime.
+ */
+export const displayFont = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
   display: 'swap',
 });

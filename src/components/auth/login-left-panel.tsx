@@ -60,9 +60,13 @@ export function LoginLeftPanel() {
       <div className="relative z-10 flex flex-1 flex-col justify-center py-6 md:py-8">
         <p className="text-[11px] font-semibold uppercase tracking-[2.5px] text-[#9DB8FF]">One team · two missions</p>
         <h2
-          className={`${displayFont.className} mt-2.5 min-h-[2.3em] text-[24px] font-extrabold leading-[1.15] tracking-[-0.01em] md:text-[34px]`}
+          className={`${displayFont.className} mt-3 text-[26px] font-semibold leading-[1.18] tracking-[-0.02em] text-white md:text-[40px]`}
         >
-          Building India&apos;s engineers — <TypingHeadline phrases={PHRASES} />
+          Building India&apos;s engineers —
+          {/* Its own line, so the typing never reflows the heading. */}
+          <span className="block min-h-[1.18em]">
+            <TypingHeadline phrases={PHRASES} />
+          </span>
         </h2>
 
         <div className="mt-7 hidden grid-cols-2 gap-5 md:grid">
