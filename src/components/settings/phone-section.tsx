@@ -37,7 +37,7 @@ export function PhoneSection({ phone }: { phone: string | null }) {
   }
 
   return (
-    <section id="phone" className="bg-white border border-slate-200 rounded-xl overflow-hidden scroll-mt-20">
+    <section id="phone" className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-[0_1px_3px_rgba(15,35,104,0.05)] scroll-mt-20">
       <div className="px-4 md:px-5 py-4 border-b border-slate-100 flex items-center justify-between">
         <div>
           <p className="text-[13px] font-semibold text-slate-700">Mobile number</p>

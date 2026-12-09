@@ -3,7 +3,7 @@ import { isPrivileged, type Permission } from '@/lib/auth/roles';
 import { displayPhotoURL, getHrUser } from '@/lib/firestore/users';
 import { getDocumentsForUser } from '@/lib/firestore/documents';
 import { getEmployeeByUserUid } from '@/lib/firestore/employees';
-import { UserCircle2 } from 'lucide-react';
+import { KeyRound, ShieldCheck, UserCircle2, UserRound, type LucideIcon } from 'lucide-react';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { AvatarUploader } from '@/components/settings/avatar-uploader';
@@ -58,12 +58,12 @@ export default async function AccountPage() {
     <div className="space-y-6">
       <div>
         <Breadcrumbs items={[{ label: 'Settings' }]} className="mb-1.5" />
-        <h1 className="text-[18px] font-semibold text-slate-900">Account</h1>
-        <p className="text-[13px] text-slate-500 mt-0.5">Your profile and platform access.</p>
+        <h1 className="text-[22px] font-bold tracking-tight text-[#202658]">Account</h1>
+        <p className="text-[13px] text-slate-500 mt-0.5">Your profile, documents and platform access.</p>
       </div>
 
       {!hasCustomPhoto && (
-        <div className="flex items-start gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3.5">
+        <div className="flex items-start gap-3 rounded-2xl border border-sky-200/80 bg-gradient-to-r from-sky-50 via-[#F3F8FF] to-white px-4 py-3.5">
           <div className="w-8 h-8 rounded-lg bg-sky-100 border border-sky-200 flex items-center justify-center shrink-0 mt-0.5">
             <UserCircle2 className="w-4 h-4 text-sky-600" />
           </div>
@@ -77,40 +77,35 @@ export default async function AccountPage() {
         </div>
       )}
 
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-4 md:px-5 py-4 border-b border-slate-100">
-          <p className="text-[13px] font-semibold text-slate-700">Profile</p>
-        </div>
-        <div className="px-4 md:px-5 py-4">
-          <div className="flex items-center gap-3 mb-5">
-            <AvatarUploader
-              uid={user.uid}
-              photoURL={photoURL}
-              displayName={user.displayName}
-              email={user.email}
-            />
-            <div className="min-w-0" >
-              <p className="text-[15px] font-medium text-slate-900 truncate">{displayName}</p>
-              <p className="text-[12px] text-slate-500 mt-0.5 truncate">{user.email}</p>
-            </div>
+      <SectionCard icon={UserRound} tone="blue" title="Profile" subtitle="Your photo, name and employee details">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+          <AvatarUploader
+            uid={user.uid}
+            photoURL={photoURL}
+            displayName={user.displayName}
+            email={user.email}
+          />
+          <div className="min-w-0 sm:border-l sm:border-slate-100 sm:pl-5">
+            <p className="truncate text-[17px] font-semibold text-slate-900">{displayName}</p>
+            <p className="mt-0.5 truncate text-[12.5px] text-slate-500">{user.email}</p>
           </div>
-
-          <dl className="divide-y divide-slate-100">
-            <ProfileRow label="Display name" value={displayName} />
-            <ProfileRow label="Email" value={user.email} copyable />
-            {me && (
-              <>
-                <ProfileRow label="Employee ID" value={me.employeeCode ?? 'Not set — ask HR'} copyable={!!me.employeeCode} />
-                <ProfileRow label="Company" value={me.company ?? '—'} />
-                <ProfileRow label="Charter" value={me.charter ?? '—'} />
-                {isPrivileged(user.roles) && (
-                  <ProfileRow label="Payroll run company" value={me.payrollCompany ?? '—'} />
-                )}
-              </>
-            )}
-          </dl>
         </div>
-      </section>
+
+        <dl className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <ProfileRow label="Display name" value={displayName} />
+          <ProfileRow label="Email" value={user.email} copyable />
+          {me && (
+            <>
+              <ProfileRow label="Employee ID" value={me.employeeCode ?? 'Not set — ask HR'} copyable={!!me.employeeCode} />
+              <ProfileRow label="Company" value={me.company ?? '—'} />
+              <ProfileRow label="Charter" value={me.charter ?? '—'} />
+              {isPrivileged(user.roles) && (
+                <ProfileRow label="Payroll run company" value={me.payrollCompany ?? '—'} />
+              )}
+            </>
+          )}
+        </dl>
+      </SectionCard>
 
       <DocumentsSection initialDocs={initialDocs} />
 
@@ -118,14 +113,8 @@ export default async function AccountPage() {
 
       {me && <DobSection dateOfBirth={me.dateOfBirth ?? null} />}
 
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-4 md:px-5 py-4 border-b border-slate-100">
-          <p className="text-[13px] font-semibold text-slate-700">Roles</p>
-          <p className="text-[12px] text-slate-400 mt-0.5">
-            Assigned by HR or Founders. Contact them to request changes.
-          </p>
-        </div>
-        <div className="px-4 md:px-5 py-4">
+      <SectionCard icon={ShieldCheck} tone="violet" title="Roles" subtitle="Assigned by HR or founders — contact them to request changes">
+        <div>
           {user.roles.length === 0 ? (
             <p className="text-[13px] text-slate-400">No roles assigned.</p>
           ) : (
@@ -141,15 +130,9 @@ export default async function AccountPage() {
             </div>
           )}
         </div>
-      </section>
+      </SectionCard>
 
-      <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-4 md:px-5 py-4 border-b border-slate-100">
-          <p className="text-[13px] font-semibold text-slate-700">Permissions</p>
-          <p className="text-[12px] text-slate-400 mt-0.5">
-            Derived from your roles. Read-only.
-          </p>
-        </div>
+      <SectionCard icon={KeyRound} tone="amber" title="Permissions" subtitle="What your roles let you do · read-only" flush>
         <div className="divide-y divide-slate-100">
           {user.permissions.length === 0 ? (
             <p className="px-4 md:px-5 py-4 text-[13px] text-slate-400">No extra permissions.</p>
@@ -169,8 +152,46 @@ export default async function AccountPage() {
             ))
           )}
         </div>
-      </section>
+      </SectionCard>
     </div>
+  );
+}
+
+const TONES = {
+  blue: 'bg-[#E6F1FB] text-[#0C447C]',
+  violet: 'bg-[#EEEDFE] text-[#534AB7]',
+  amber: 'bg-[#FEF3E7] text-[#B45309]',
+} as const;
+
+/** A card with a header (coloured icon, title, subtitle) and content. `flush` drops the body padding. */
+function SectionCard({
+  icon: Icon,
+  tone,
+  title,
+  subtitle,
+  flush,
+  children,
+}: {
+  icon: LucideIcon;
+  tone: keyof typeof TONES;
+  title: string;
+  subtitle?: string;
+  flush?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,35,104,0.05)]">
+      <header className="flex items-center gap-3 border-b border-slate-100 px-4 py-3.5 md:px-5">
+        <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${TONES[tone]}`}>
+          <Icon size={16} strokeWidth={2.2} />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-[14px] font-semibold text-[#202658]">{title}</h2>
+          {subtitle && <p className="text-[11.5px] text-slate-500">{subtitle}</p>}
+        </div>
+      </header>
+      <div className={flush ? '' : 'px-4 py-4 md:px-5 md:py-5'}>{children}</div>
+    </section>
   );
 }
 
@@ -184,12 +205,12 @@ function ProfileRow({
   copyable?: boolean;
 }) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between py-2.5 gap-0.5 sm:gap-4">
-      <span className="text-[12px] text-slate-500 shrink-0">{label}</span>
-      <span className="flex items-center gap-1.5 text-[12px] font-medium text-slate-800 sm:text-right min-w-0">
-        <span className="break-all sm:truncate">{value}</span>
-        {copyable && <CopyButton value={value} />}
-      </span>
+    <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5">
+      <div className="min-w-0">
+        <dt className="text-[11.5px] font-medium text-slate-500">{label}</dt>
+        <dd className="mt-0.5 truncate text-[13.5px] font-medium text-slate-900">{value}</dd>
+      </div>
+      {copyable && <CopyButton value={value} />}
     </div>
   );
 }
