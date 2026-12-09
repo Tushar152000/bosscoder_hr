@@ -43,14 +43,16 @@ export function BrandLoader({ size = 'md', className }: { size?: Size; className
 }
 
 /**
- * The logo floating in the middle of the screen over a page's shimmer skeleton — no
- * card behind it. Drop it as the first child of a `loading.tsx`; it doesn't take
- * part in layout.
+ * The logo in the middle of the screen over a page's shimmer skeleton, on a
+ * frosted-glass disc that blurs the skeleton behind it so the two don't blend.
+ * Drop it as the first child of a `loading.tsx`; it doesn't take part in layout.
  */
 export function BrandLoaderOverlay() {
   return (
     <div role="status" className="pointer-events-none fixed inset-0 z-30 grid place-items-center">
-      <BrandLoader />
+      <div className="grid h-28 w-28 place-items-center rounded-full bg-white/60 shadow-[0_8px_32px_-12px_rgba(15,35,104,0.25)] ring-1 ring-white/70 backdrop-blur-md">
+        <BrandLoader />
+      </div>
       <span className="sr-only">Loading…</span>
     </div>
   );
