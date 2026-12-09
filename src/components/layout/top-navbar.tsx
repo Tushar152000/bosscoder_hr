@@ -92,11 +92,11 @@ export function TopNavbar({ user, notifications = [] }: Props) {
 
   async function handleSignOut() {
     const ok = await confirm({
-      title: 'Sign out?',
+      title: 'Sign out of Bosscoder Workspace?',
       body: "You'll need to sign in with Google again to get back in.",
       confirmLabel: 'Sign out',
       cancelLabel: 'Stay signed in',
-      intent: 'danger',
+      icon: LogOut,
     });
     if (!ok) return;
     await Promise.allSettled([

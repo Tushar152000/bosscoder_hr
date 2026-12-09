@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
@@ -15,6 +15,8 @@ interface ConfirmOpts {
   confirmLabel?: string;
   cancelLabel?: string;
   intent?: Intent;
+  /** Replaces the intent's default icon (e.g. a sign-out arrow). */
+  icon?: LucideIcon;
 }
 interface AlertOpts {
   title: string;
@@ -137,6 +139,7 @@ function DialogShell({
     state.kind === 'alert' ? state.intent ?? 'default' : (state as { intent?: Intent }).intent ?? 'default';
   const isDanger = intent === 'danger';
   const isSuccess = intent === 'success';
+  const CustomIcon = state.kind === 'confirm' ? (state as ConfirmOpts).icon : undefined;
 
   const promptDisabled =
     state.kind === 'prompt' && state.expected !== undefined && state.value !== state.expected;
@@ -164,7 +167,7 @@ function DialogShell({
       {/* Card */}
       <div
         ref={cardRef}
-        className="relative w-full max-w-md rounded-xl border border-[#E2E8F0] bg-white shadow-xl"
+        className="relative w-full max-w-md rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl"
       >
         <form onSubmit={onSubmit} className="p-5">
           {/* Icon + title + body */}
@@ -179,7 +182,9 @@ function DialogShell({
                   : 'bg-[#EBF3FE] text-[#0C447C] ring-1 ring-[#B5D4F4]',
               )}
             >
-              {isDanger ? (
+              {CustomIcon ? (
+                <CustomIcon className="h-4 w-4" />
+              ) : isDanger ? (
                 <AlertTriangle className="h-4 w-4" />
               ) : isSuccess ? (
                 <CheckCircle2 className="h-4 w-4" />
@@ -219,7 +224,7 @@ function DialogShell({
           </div>
 
           {/* Divider */}
-          <div className="mt-5 border-t border-[#E2E8F0] pt-4 flex items-center justify-end gap-2">
+          <div className="mt-5 border-t border-slate-100 pt-4 flex items-center justify-end gap-2">
             {state.kind !== 'alert' && (
               <button
                 type="button"

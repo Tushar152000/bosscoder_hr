@@ -1,4 +1,5 @@
 import { requireUser } from '@/lib/auth/guard';
+import { AppFooter } from '@/components/layout/app-footer';
 import {
   getEmployeeById,
   getEmployeeByUserUid,
@@ -41,9 +42,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         }}
         notifications={notifications}
       />
-      <main className="w-full">
+      <main className="w-full flex-1">
         {children}
       </main>
+      <AppFooter />
     </div>
   );
 }

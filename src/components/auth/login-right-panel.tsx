@@ -3,6 +3,8 @@ import { ShieldCheck, Users, TrendingUp, PieChart } from 'lucide-react';
 import { LoginButton } from '@/components/auth/login-button';
 import { BosscoderLogo } from '@/assets/images/BosscoderLogo';
 import { SantaHat } from '@/components/festive/santa-hat';
+import { SocialLinks } from '@/components/layout/social-links';
+import { BOSSCODER_SOCIALS } from '@/lib/social';
 import { isChristmasSeason } from '@/lib/festive';
 
 const FEATURES = [
@@ -68,6 +70,11 @@ export function LoginRightPanel() {
           <p>
             <span className="text-slate-500 font-medium">+91 83769 51077</span>
           </p>
+        </div>
+
+        <div className="mt-8 flex items-center gap-3 border-t border-slate-100 pt-5">
+          <span className="text-[12px] text-slate-400">Follow Bosscoder</span>
+          <SocialLinks links={BOSSCODER_SOCIALS} brand="Bosscoder Academy" size="sm" />
         </div>
       </div>
     </div>
