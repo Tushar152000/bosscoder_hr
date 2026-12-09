@@ -24,8 +24,6 @@ import { AttendanceLiveBanner } from "@/components/home/attendance-live-banner";
 import { AskHrBanner } from "@/components/home/ask-hr-banner";
 import { HomeHero, type HeroAction } from "@/components/home/home-hero";
 import { HomeSidebar } from "@/components/home/home-sidebar";
-import { SantaSleighFlyby } from "@/components/festive/santa-sleigh";
-import { isChristmasSeason } from "@/lib/festive";
 import { ReopenedFormsBanner } from "@/components/performance/reopened-forms-banner";
 import { listSubmissionsForReviewer } from "@/lib/firestore/review-submissions";
 import { isReopenPending } from "@/types/review";
@@ -166,8 +164,6 @@ export default async function HomePage({
             You don&apos;t have permission to view that page.
           </div>
         )}
-
-        {isChristmasSeason() && <SantaSleighFlyby />}
 
         <HomeHero firstName={firstName} timeOfDay={timeOfDay} dateLabel={dateLabel} actions={heroActions} />
 
