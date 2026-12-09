@@ -36,46 +36,54 @@ export function QuickCard({
   return (
     <Link
       href={href}
+      aria-disabled={comingSoon || undefined}
+      tabIndex={comingSoon ? -1 : undefined}
       className={cn(
-        'group relative bg-white border border-slate-200/80 rounded-2xl p-5 flex flex-col gap-4 w-full overflow-hidden',
-        'transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_4px_20px_-4px_rgba(0,0,0,0.1)] hover:border-slate-300',
-        comingSoon && 'pointer-events-none opacity-60'
+        'group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl border p-4',
+        comingSoon
+          ? 'pointer-events-none border-dashed border-slate-200 bg-slate-50/60'
+          : 'border-slate-200/80 bg-white transition-all duration-200 hover:border-slate-300 hover:shadow-[0_8px_24px_-12px_rgba(15,35,104,0.25)] motion-safe:hover:-translate-y-0.5',
       )}
     >
+      {/* colour wash from the icon on hover */}
+      {!comingSoon && (
+        <div
+          className="pointer-events-none absolute -left-8 -top-8 h-28 w-28 rounded-full opacity-0 blur-2xl transition-opacity duration-300 group-hover:opacity-60"
+          style={{ backgroundColor: iconBg }}
+        />
+      )}
 
       <div
-        className="absolute -top-6 -right-6 w-20 h-20 rounded-full opacity-0 group-hover:opacity-40 transition-opacity duration-300 blur-2xl"
+        className={cn(
+          'relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-transform duration-200',
+          !comingSoon && 'group-hover:scale-105',
+          comingSoon && 'grayscale',
+        )}
         style={{ backgroundColor: iconBg }}
-      />
+      >
+        <Icon size={19} color={iconColor} />
+      </div>
 
-      <div className="flex items-start justify-between">
-        <div
-          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-110"
-          style={{ backgroundColor: iconBg }}
-        >
-          <Icon size={18} color={iconColor} />
-        </div>
-
-        {comingSoon ? (
-          <span className="text-[9px] font-semibold tracking-[1px] text-slate-400 bg-slate-100 px-2 py-1 rounded-full">
-            SOON
+      <div className="relative min-w-0 flex-1">
+        <p className={cn('flex items-center gap-2 text-[14px] font-semibold leading-snug', comingSoon ? 'text-slate-500' : 'text-slate-900')}>
+          <span className="truncate">{title}</span>
+          {comingSoon && (
+            <span className="shrink-0 rounded-full bg-slate-200/70 px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-[0.8px] text-slate-500">
+              Soon
+            </span>
+          )}
+        </p>
+        <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-slate-500">{description}</p>
+        {badge && (
+          <span className={cn('mt-1.5 inline-block text-[10px] font-medium px-2 py-0.5 rounded-full', BADGE[badgeTone])}>
+            {badge}
           </span>
-        ) : (
-          <ArrowRight
-            size={15}
-            className="text-slate-300 group-hover:text-slate-500 group-hover:translate-x-0.5 transition-all duration-200 mt-0.5"
-          />
         )}
       </div>
 
-      <div>
-        <p className="text-[14px] font-semibold text-slate-900 leading-snug">{title}</p>
-        <p className="text-[12px] text-slate-500 leading-relaxed mt-1">{description}</p>
-      </div>
-
-      {badge && (
-        <span className={cn('self-start text-[10px] font-medium px-2 py-0.5 rounded-full', BADGE[badgeTone])}>
-          {badge}
+      {!comingSoon && (
+        <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-50 text-slate-400 transition-all duration-200 group-hover:bg-[#0C447C] group-hover:text-white">
+          <ArrowRight size={15} className="transition-transform duration-200 group-hover:translate-x-0.5" />
         </span>
       )}
     </Link>

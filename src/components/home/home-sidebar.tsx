@@ -68,7 +68,7 @@ export function HomeSidebar({
     <aside className="bg-white border-r border-slate-200 lg:order-first lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:overflow-hidden lg:self-start flex flex-col">
 
       {/* ── Profile hero ── */}
-      <div className="relative px-5 pt-6 pb-6 bg-gradient-to-b from-[#EEF5FF] via-[#F5F9FF] to-white border-b border-slate-200 overflow-hidden">
+      <div className="relative px-5 pt-9 pb-6 bg-gradient-to-b from-[#EEF5FF] via-[#F5F9FF] to-white border-b border-slate-200 overflow-hidden">
         {/* decorative blobs */}
         <div className="pointer-events-none absolute -top-6 -right-6 w-28 h-28 rounded-full bg-[#0C447C]/10 blur-3xl" />
         <div className="pointer-events-none absolute bottom-0 left-0 w-16 h-16 rounded-full bg-[#0C447C]/5 blur-2xl" />

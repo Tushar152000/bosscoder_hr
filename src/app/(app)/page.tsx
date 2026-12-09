@@ -1,4 +1,4 @@
-import { Users, TrendingUp, PieChart, Mail, FileText, Megaphone, CalendarCheck, UserPlus } from "lucide-react";
+import { Users, TrendingUp, PieChart, Mail, FileText, Megaphone, CalendarCheck, UserPlus, UserRound, MessageCircleQuestion } from "lucide-react";
 import { requireUser } from "@/lib/auth/guard";
 import { isPrivileged } from "@/lib/auth/roles";
 import {
@@ -22,7 +22,7 @@ import { PhoneMissingBanner } from "@/components/home/phone-missing-banner";
 import { isValidMobile } from "@/lib/phone";
 import { AttendanceLiveBanner } from "@/components/home/attendance-live-banner";
 import { AskHrBanner } from "@/components/home/ask-hr-banner";
-import { HomeHero } from "@/components/home/home-hero";
+import { HomeHero, type HeroAction } from "@/components/home/home-hero";
 import { HomeSidebar } from "@/components/home/home-sidebar";
 import { ReopenedFormsBanner } from "@/components/performance/reopened-forms-banner";
 import { listSubmissionsForReviewer } from "@/lib/firestore/review-submissions";
@@ -81,6 +81,12 @@ export default async function HomePage({
     year: "numeric",
     timeZone: "Asia/Kolkata",
   });
+
+  const heroActions: HeroAction[] = [
+    ...(canSeeAttendance ? [{ href: "/attendance", label: "Apply leave", icon: CalendarCheck }] : []),
+    ...(me ? [{ href: `/directory/${me.employeeId}`, label: "My profile", icon: UserRound }] : []),
+    { href: "/hr-feedback", label: "Ask HR", icon: MessageCircleQuestion },
+  ];
 
   const defaultCards: QuickAccessItem[] = [
     {
@@ -159,7 +165,7 @@ export default async function HomePage({
           </div>
         )}
 
-        <HomeHero firstName={firstName} timeOfDay={timeOfDay} dateLabel={dateLabel} />
+        <HomeHero firstName={firstName} timeOfDay={timeOfDay} dateLabel={dateLabel} actions={heroActions} />
 
         <ReopenedFormsBanner subs={reopenedForms} />
 

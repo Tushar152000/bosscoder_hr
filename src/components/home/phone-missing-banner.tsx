@@ -4,30 +4,29 @@ import { Smartphone, ArrowRight } from 'lucide-react';
 /** Home: nudge someone whose mobile number is missing or invalid to add it. */
 export function PhoneMissingBanner({ hasWrongNumber }: { hasWrongNumber: boolean }) {
   return (
-    <div className="relative flex items-start gap-4 rounded-2xl border border-sky-200 bg-gradient-to-r from-sky-50 to-[#EEF5FF] px-4 py-4 overflow-hidden">
-      <div className="pointer-events-none absolute -right-4 -top-4 w-24 h-24 rounded-full bg-sky-100/70 blur-2xl" />
-
-      <div className="shrink-0 w-10 h-10 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center">
-        <Smartphone className="w-5 h-5 text-sky-700" />
+    <div className="flex flex-col gap-3 rounded-2xl border border-sky-200/80 bg-gradient-to-r from-sky-50 via-[#F3F8FF] to-white px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-white">
+          <Smartphone className="h-[18px] w-[18px] text-sky-700" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-[13px] font-semibold text-[#0C447C]">
+            {hasWrongNumber ? 'Please update your mobile number' : 'Add your mobile number'}
+          </p>
+          <p className="text-[12px] leading-snug text-sky-800/80">
+            {hasWrongNumber
+              ? "The number on your record doesn't look right — HR uses it to reach you and for payroll."
+              : 'HR uses it to reach you and to keep your payroll records correct.'}
+          </p>
+        </div>
       </div>
-
-      <div className="flex-1 min-w-0">
-        <p className="text-[13px] font-semibold text-[#0C447C]">
-          {hasWrongNumber ? 'Please update your mobile number 📱' : 'Add your mobile number 📱'}
-        </p>
-        <p className="text-[12px] text-sky-800 mt-0.5 leading-relaxed">
-          {hasWrongNumber
-            ? "The number on your HR record doesn't look right. Update it so HR can reach you and your payroll records stay correct."
-            : "We don't have your mobile number on record. Add it so HR can reach you and your payroll records stay correct."}
-        </p>
-        <Link
-          href="/settings/account#phone"
-          className="mt-2.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-[#0C447C] hover:text-[#082f57] transition-colors group"
-        >
-          {hasWrongNumber ? 'Update my number' : 'Add my number'} in Settings
-          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-        </Link>
-      </div>
+      <Link
+        href="/settings/account#phone"
+        className="group inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-lg bg-[#0C447C] px-3.5 py-2 text-[12px] font-semibold text-white transition hover:bg-[#0a3a6b] sm:self-auto"
+      >
+        {hasWrongNumber ? 'Update number' : 'Add number'}
+        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+      </Link>
     </div>
   );
 }
