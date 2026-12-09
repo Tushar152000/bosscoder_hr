@@ -25,6 +25,8 @@ import { AskHrBanner } from "@/components/home/ask-hr-banner";
 import { HomeHero, type HeroAction } from "@/components/home/home-hero";
 import { HomeSidebar } from "@/components/home/home-sidebar";
 import { HomeSocials } from "@/components/home/home-socials";
+import { Snowman } from "@/components/festive/snowman";
+import { isChristmasSeason } from "@/lib/festive";
 import { ReopenedFormsBanner } from "@/components/performance/reopened-forms-banner";
 import { listSubmissionsForReviewer } from "@/lib/firestore/review-submissions";
 import { isReopenPending } from "@/types/review";
@@ -185,7 +187,9 @@ export default async function HomePage({
 
         {/* On desktop it stops short of the right edge so the floating Feedback
             button sits beside it rather than over the icons. */}
-        <div className="mt-auto pt-2 md:mr-32">
+        <div className="relative mt-auto pt-2 md:mr-32">
+          {/* Christmas season: a snowman standing on the card's top edge. */}
+          {isChristmasSeason() && <Snowman className="absolute bottom-full right-10 -mb-3 hidden md:inline-block" />}
           <HomeSocials />
         </div>
         <FeedbackWidget firstName={firstName} />

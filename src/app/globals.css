@@ -363,3 +363,26 @@ a,
 .typing-caret { animation: typing-caret-blink 1s steps(1) infinite; }
 @keyframes typing-caret-blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .typing-caret { animation: none; } }
+
+/* Christmas snowman on Home (<Snowman />): sway, wave, blink, falling snow, hop on click. */
+.snowman-body { transform-origin: 50% 96%; animation: snowman-sway 4s ease-in-out infinite alternate; }
+@keyframes snowman-sway { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
+.snowman-body.snowman-hop { animation: snowman-hop 0.55s cubic-bezier(0.3, 0.7, 0.4, 1.4) 2; }
+@keyframes snowman-hop { 0%, 100% { transform: translateY(0); } 45% { transform: translateY(-14px) rotate(-3deg); } }
+.snowman-wave { transform-box: fill-box; transform-origin: 0% 100%; animation: snowman-wave 6s ease-in-out infinite; }
+@keyframes snowman-wave {
+  0%, 70%, 100% { transform: rotate(0); }
+  75%, 85% { transform: rotate(-24deg); }
+  80%, 90% { transform: rotate(4deg); }
+}
+.snowman-lid { transform-box: fill-box; transform-origin: 50% 0%; transform: scaleY(0); animation: snowman-blink 4.5s infinite; }
+@keyframes snowman-blink { 0%, 92%, 100% { transform: scaleY(0); } 95% { transform: scaleY(1); } }
+.snowman-flake { opacity: 0; animation-name: snowman-snow; animation-timing-function: linear; animation-iteration-count: infinite; }
+@keyframes snowman-snow {
+  0% { transform: translate(0, -8px); opacity: 0; }
+  12% { opacity: 0.9; }
+  100% { transform: translate(10px, 150px); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snowman-body, .snowman-wave, .snowman-lid, .snowman-flake { animation: none; }
+}
