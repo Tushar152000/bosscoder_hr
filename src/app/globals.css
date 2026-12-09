@@ -373,6 +373,27 @@ a,
 /* Home, Christmas season: the Lottie sleigh scene above the Stay connected card.
    Its edges fade so the sleigh glides in and out instead of popping at the border. */
 .sleigh-strip {
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14%, #000 86%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0, #000 14%, #000 86%, transparent 100%);
+  container-type: size;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%);
+}
+/* The scene's action (sky to ground) is the band from 9% to 41% of its height, so
+   it's sized to 1/0.32 of the strip's height and pushed down 59% to put the ground
+   at the strip's bottom — the bottom of the glass card, so the trees grow up behind
+   it. Hidden when there's too little room above the card to look right. */
+.sleigh-scene {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 312cqh;
+  width: auto;
+  max-width: none;
+  aspect-ratio: 1125 / 647;
+  transform: translateY(59%) scaleX(-1);
+  display: none;
+}
+.sleigh-sound { display: none; }
+@container (min-height: 170px) {
+  .sleigh-scene { display: block; }
+  .sleigh-sound { display: inline-flex; }
 }

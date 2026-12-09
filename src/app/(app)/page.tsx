@@ -25,7 +25,7 @@ import { AskHrBanner } from "@/components/home/ask-hr-banner";
 import { HomeHero, type HeroAction } from "@/components/home/home-hero";
 import { HomeSidebar } from "@/components/home/home-sidebar";
 import { HomeSocials } from "@/components/home/home-socials";
-import { SleighLottie } from "@/components/festive/sleigh-lottie";
+import { SleighScene } from "@/components/festive/sleigh-scene";
 import { isChristmasSeason } from "@/lib/festive";
 import { ReopenedFormsBanner } from "@/components/performance/reopened-forms-banner";
 import { listSubmissionsForReviewer } from "@/lib/firestore/review-submissions";
@@ -162,7 +162,7 @@ export default async function HomePage({
     <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] items-start min-h-[calc(100vh-4rem)]">
     
       {/* Fills the window height so the Stay connected card sits at the very bottom. */}
-      <div className="flex min-h-[calc(100vh-3.5rem)] min-w-0 flex-col gap-7 px-6 pb-24 pt-8 md:min-h-[calc(100vh-70px)] md:px-10 md:pb-5">
+      <div className="flex min-h-[calc(100vh-3.5rem)] min-w-0 flex-col gap-5 px-6 pb-24 pt-6 md:min-h-[calc(100vh-70px)] md:px-10 md:pb-5">
         {error === "forbidden" && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-700">
             You don&apos;t have permission to view that page.
@@ -187,18 +187,20 @@ export default async function HomePage({
 
         {/* On desktop it stops short of the right edge so the floating Feedback
             button sits beside it rather than over the icons. */}
-        <div className={`relative mt-auto pt-2 md:mr-32 ${isChristmasSeason() ? "lg:pt-[250px]" : ""}`}>
-          {/* Christmas season: the sleigh scene runs from the card's left edge to the right
-              edge of the screen (past the card's 8rem right margin and the 2.5rem page
-              padding), its trees standing on the card's top edge; mirrored so the sleigh
-              flies left to right. The canvas is pushed down so the scene's ground line
-              (41% down) meets the card. */}
+        {/* Stay connected card at the bottom. In the Christmas season Santa's sleigh
+            scene fills the space above it and runs behind the (frosted-glass) card to
+            the right edge of the screen; its trees grow up from behind the card. It
+            never adds height — when there's too little room it hides. Sizing in
+            .sleigh-strip / .sleigh-scene (globals.css). */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
           {isChristmasSeason() && (
-            <div aria-hidden="true" className="sleigh-strip pointer-events-none absolute left-0 right-0 top-0 hidden h-[250px] overflow-hidden lg:-right-[168px] lg:block">
-              <SleighLottie className="absolute bottom-0 left-0 aspect-[1125/647] w-full translate-y-[59%] -scale-x-100" />
+            <div className="absolute inset-0 hidden lg:mr-32 lg:block">
+              <SleighScene />
             </div>
           )}
-          <HomeSocials />
+          <div className="relative z-10 mt-auto md:mr-32">
+            <HomeSocials />
+          </div>
         </div>
         <FeedbackWidget firstName={firstName} />
       </div>

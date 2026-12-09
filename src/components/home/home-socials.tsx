@@ -5,7 +5,7 @@ import { BOSSCODER_SOCIALS, BST_SOCIALS } from '@/lib/social';
 /** Bottom of Home: follow links for Bosscoder Academy and BST. */
 export function HomeSocials() {
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-[#DCE7F7] bg-gradient-to-r from-[#EEF5FF] via-[#F7FAFF] to-white px-5 py-4 shadow-[0_1px_3px_rgba(15,35,104,0.06)]">
+    <section className="relative overflow-hidden rounded-2xl border border-white/70 bg-gradient-to-r from-[#EEF5FF]/75 via-white/55 to-white/45 px-5 py-4 shadow-[0_10px_30px_-14px_rgba(15,35,104,0.3)] ring-1 ring-[#DCE7F7]/70 backdrop-blur-md">
       <div className="pointer-events-none absolute -left-10 -top-16 h-40 w-40 rounded-full bg-[#1371FF]/10 blur-2xl" />
       <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-3">

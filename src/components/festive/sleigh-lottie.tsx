@@ -9,12 +9,13 @@ import { useEffect, useRef } from 'react';
  * animation and the player's engine are served from /public/lottie, so nothing
  * comes from a third-party CDN. Under reduced motion it shows one still frame.
  */
-export function SleighLottie({ className = '' }: { className?: string }) {
+export function SleighLottie({ className = '', onStart }: { className?: string; /** Called once the animation is loaded and playing. */ onStart?: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     let cancelled = false;
     let player: { destroy(): void; setFrame(f: number): void; addEventListener(e: 'load', f: () => void): void } | undefined;
+    const startRef = onStart;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     import('@lottiefiles/dotlottie-web').then(({ DotLottie }) => {
       if (cancelled || !canvasRef.current) return;
@@ -27,6 +28,7 @@ export function SleighLottie({ className = '' }: { className?: string }) {
         renderConfig: { autoResize: true, freezeOnOffscreen: true },
       });
       if (reduce) player.addEventListener('load', () => player?.setFrame(150));
+      else if (startRef) player.addEventListener('load', startRef);
     });
     return () => {
       cancelled = true;
