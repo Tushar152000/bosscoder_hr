@@ -27,10 +27,32 @@ const HOVER: Record<SocialNetwork, string> = {
   quora: 'hover:text-[#B92B27] hover:border-[#B92B27]/25 hover:bg-[#B92B27]/5',
 };
 
-/** A row of round icon links that open in a new tab. */
-export function SocialLinks({ links, brand, size = 'md' }: { links: SocialLink[]; brand: string; size?: 'sm' | 'md' }) {
-  const box = size === 'sm' ? 'h-7 w-7' : 'h-8 w-8';
-  const icon = size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4';
+/** Each network's own colour, for the "brand" look. */
+const BRAND_BG: Record<SocialNetwork, string> = {
+  linkedin: 'bg-[#0A66C2]',
+  youtube: 'bg-[#FF0000]',
+  instagram: 'bg-[radial-gradient(circle_at_30%_107%,#FDF497_0%,#FDF497_5%,#FD5949_45%,#D6249F_60%,#285AEB_90%)]',
+  quora: 'bg-[#B92B27]',
+};
+
+/**
+ * A row of round icon links that open in a new tab. `variant="brand"` fills each
+ * with the network's colour (white glyph) and lifts it on hover; the default is
+ * a quiet outline that takes the colour on hover.
+ */
+export function SocialLinks({
+  links,
+  brand,
+  size = 'md',
+  variant = 'subtle',
+}: {
+  links: SocialLink[];
+  brand: string;
+  size?: 'sm' | 'md';
+  variant?: 'subtle' | 'brand';
+}) {
+  const box = size === 'sm' ? 'h-7 w-7' : 'h-9 w-9';
+  const icon = size === 'sm' ? 'h-3.5 w-3.5' : 'h-[18px] w-[18px]';
   return (
     <ul className="flex items-center gap-1.5">
       {links.map((l) => {
@@ -44,9 +66,11 @@ export function SocialLinks({ links, brand, size = 'md' }: { links: SocialLink[]
               aria-label={`${brand} on ${l.label}`}
               title={`${brand} on ${l.label}`}
               className={cn(
-                'flex items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition-colors duration-200',
+                'flex items-center justify-center rounded-full transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1371FF]/40',
                 box,
-                HOVER[l.network],
+                variant === 'brand'
+                  ? cn('text-white shadow-sm motion-safe:hover:-translate-y-0.5 hover:shadow-md hover:brightness-110', BRAND_BG[l.network])
+                  : cn('border border-slate-200 bg-white text-slate-500', HOVER[l.network]),
               )}
             >
               <Icon className={icon} />

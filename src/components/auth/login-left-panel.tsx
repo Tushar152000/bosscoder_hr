@@ -1,116 +1,120 @@
-import Image, { StaticImageData } from 'next/image';
-import { Users, Tent, UserRound, UsersRound } from 'lucide-react';
+import Image, { type StaticImageData } from 'next/image';
+import { GraduationCap, Rocket } from 'lucide-react';
 import bosscoder_logo from '@/assets/images/bosscoder_logo.svg';
-import about_heroImage from '@/assets/images/teams/about_heroImg2.webp';
-import about_heroImage3 from '@/assets/images/teams/about_heroImg3.webp';
-import about_heroImage4 from '@/assets/images/teams/about_heroImg4.webp';
-import main_img from '@/assets/images/teams/about_heroImg1.webp';
+import founders from '@/assets/images/teams/about_heroImg2.webp';
+import bcaTeamNight from '@/assets/images/teams/bca-team-night.webp';
+import bcaOutdoors from '@/assets/images/teams/bca-team-outdoors.webp';
+import bstCohort from '@/assets/images/teams/bst-cohort.webp';
+import bstCampus from '@/assets/images/teams/bst-campus.webp';
+import bstProtothon from '@/assets/images/teams/bst-protothon.webp';
 import { SantaHat } from '@/components/festive/santa-hat';
+import { TypingHeadline } from '@/components/auth/typing-headline';
 import { isChristmasSeason } from '@/lib/festive';
+import { displayFont } from '@/lib/fonts';
+
+const PHRASES = ['from first year to dream job.', 'upskilling working engineers.', 'educating future engineers.'] as const;
+
+const BRANDS = [
+  {
+    name: 'Bosscoder Academy',
+    tagline: 'Upskilling working engineers',
+    icon: Rocket,
+    accent: '#7DB4FF',
+    photos: [
+      { src: founders, alt: 'Bosscoder founders', position: 'object-top' },
+      { src: bcaTeamNight, alt: 'The Bosscoder team at an evening get-together', position: 'object-center' },
+      { src: bcaOutdoors, alt: 'The Bosscoder team outdoors', position: 'object-center' },
+    ],
+  },
+  {
+    name: 'Bosscoder School of Technology',
+    tagline: 'Educating future engineers',
+    icon: GraduationCap,
+    accent: '#B4C3FF',
+    photos: [
+      { src: bstCohort, alt: 'A BST cohort cheering in front of the campus banners', position: 'object-center' },
+      { src: bstCampus, alt: 'The Bosscoder School of Technology campus', position: 'object-center' },
+      { src: bstProtothon, alt: 'BST students coding together at the Protothon hackathon', position: 'object-center' },
+    ],
+  },
+] as const;
 
 export function LoginLeftPanel() {
   return (
-    <div className="relative overflow-hidden bg-[#202658] text-white flex flex-col justify-between p-8 md:p-8 w-full min-h-[220px] md:min-h-0">
-      <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-white/5" />
-      <div className="absolute -bottom-20 -left-20 w-64 h-64 rounded-full bg-white/[0.03]" />
+    <div className="relative flex w-full min-h-[220px] flex-col overflow-hidden bg-[#1B2050] p-8 text-white md:min-h-0 md:p-10">
+      {/* backdrop glows */}
+      <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-[#1371FF]/20 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-40 -left-24 h-96 w-96 rounded-full bg-[#7C9BFF]/10 blur-3xl" />
 
       <div className="relative z-10">
         <span className="relative inline-block">
           <Image src={bosscoder_logo} alt="Bosscoder" width={150} height={72} />
-          {isChristmasSeason() && <SantaHat style={{ left: '4%', width: '17%', top: 0, transform: 'translateY(-60%) rotate(-14deg)' }} />}
+          {isChristmasSeason() && (
+            <SantaHat style={{ left: '4%', width: '17%', top: 0, transform: 'translateY(-60%) rotate(-14deg)' }} />
+          )}
         </span>
       </div>
 
-      <div className="relative z-10 hidden md:grid grid-cols-3 grid-rows-[auto_auto] gap-2 my-8">
+      {/* Headline and photos sit together, centred in the space below the logo. */}
+      <div className="relative z-10 flex flex-1 flex-col justify-center py-6 md:py-8">
+        <p className="text-[11px] font-semibold uppercase tracking-[2.5px] text-[#9DB8FF]">One team · two missions</p>
+        <h2
+          className={`${displayFont.className} mt-2.5 min-h-[2.3em] text-[24px] font-extrabold leading-[1.15] tracking-[-0.01em] md:text-[34px]`}
+        >
+          Building India&apos;s engineers — <TypingHeadline phrases={PHRASES} />
+        </h2>
 
-        <PhotoTile
-          src={about_heroImage}
-          alt="Bosscoder founders"
-          Icon={UserRound}
-          label="Meet the founders"
-          className="row-span-2 rounded-[8px] min-h-[180px]"
-          position="object-top"
-        />
-
-        {/* Wide — cols 2–3, row 1 */}
-        <PhotoTile
-          src={main_img}
-          alt="Bosscoder team"
-          Icon={UsersRound}
-          className="col-span-2 rounded-[8px] min-h-[180px]"
-          position="object-center"
-        />
-
-        {/* Small — col 2, row 2 */}
-        <PhotoTile
-          src={about_heroImage4}
-          alt="Team trip"
-          Icon={Tent}
-          className="rounded-[8px] min-h-[160px]"
-          position="object-top"
-        />
-
- 
-        <PhotoTile
-          src={about_heroImage3}
-          alt="Bosscoder crew"
-          Icon={Users}
-          className="rounded-[8px] min-h-[130px]"
-          position="object-center"
-        />
-      </div>
-
-      {/* Bottom: tagline */}
-      <div className="relative z-10">
-        <p className="md:text-[32px] text-[24px]  font-medium">Built by coders, for coders.</p>
-        <p className="md:text-[20px] text-[14px] text-white/70 mt-1.5">
-          Fun fridays, team trips, launch parties — a peek at life at Bosscoder.
-        </p>
+        <div className="mt-6 hidden grid-cols-2 gap-4 md:grid">
+          {BRANDS.map((b) => (
+            <PhotoCard key={b.name} {...b} />
+          ))}
+        </div>
       </div>
     </div>
   );
 }
 
-interface PhotoTileProps {
-  src: string | StaticImageData;
-  alt: string;
-  Icon: React.ElementType;
-  className?: string;
-  position?: string;
-  label?: string;
-}
-
-function PhotoTile({ src, alt, Icon, className = '', position = 'object-center', label }: PhotoTileProps) {
+function PhotoCard({
+  name,
+  tagline,
+  icon: Icon,
+  accent,
+  photos,
+}: {
+  name: string;
+  tagline: string;
+  icon: typeof Rocket;
+  accent: string;
+  photos: readonly { src: StaticImageData; alt: string; position: string }[];
+}) {
+  const [main, ...thumbs] = photos;
   return (
-    <div className={`group relative overflow-hidden cursor-pointer ${className}`}>
-      <Image
-        src={src}
-        alt={alt}
-        fill
-        className={`object-cover ${position} transition-transform duration-500 group-hover:scale-105`}
-        sizes="(max-width: 768px) 0vw, 25vw"
-      />
-      {/* base gradient */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
-
-      {/* hover dim overlay */}
-      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-
-      {/* hover label */}
-      {label && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-          <Icon size={18} className="text-white drop-shadow" />
-          <span className="text-white text-[11px] font-semibold tracking-wide drop-shadow text-center px-2">
-            {label}
-          </span>
-        </div>
-      )}
-
-      {!label && (
-        <div className="absolute bottom-2.5 left-2.5 z-10">
-          <Icon size={15} className="text-white/80" />
-        </div>
-      )}
-    </div>
+    <figure className="group flex flex-col gap-2">
+      <div className="relative h-56 overflow-hidden rounded-2xl ring-1 ring-white/10 lg:h-64">
+        <Image
+          src={main.src}
+          alt={main.alt}
+          fill
+          sizes="(min-width: 768px) 30vw, 100vw"
+          className={`object-cover ${main.position} transition-transform duration-700 ease-out group-hover:scale-105`}
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#1B2050]/85 via-transparent to-transparent" />
+        <span
+          className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-[#1B2050]/70 px-2.5 py-1 text-[11px] font-semibold backdrop-blur"
+          style={{ color: accent }}
+        >
+          <Icon className="h-3.5 w-3.5" />
+          {tagline}
+        </span>
+        <figcaption className="absolute inset-x-4 bottom-3 text-[15px] font-semibold">{name}</figcaption>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {thumbs.map((t) => (
+          <div key={t.alt} className="relative h-20 overflow-hidden rounded-xl ring-1 ring-white/10 lg:h-24">
+            <Image src={t.src} alt={t.alt} fill sizes="15vw" className={`object-cover ${t.position}`} />
+          </div>
+        ))}
+      </div>
+    </figure>
   );
 }

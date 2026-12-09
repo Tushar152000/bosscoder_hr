@@ -72,9 +72,11 @@ export function LoginRightPanel() {
           </p>
         </div>
 
-        <div className="mt-8 flex items-center gap-3 border-t border-slate-100 pt-5">
-          <span className="text-[12px] text-slate-400">Follow Bosscoder</span>
-          <SocialLinks links={BOSSCODER_SOCIALS} brand="Bosscoder Academy" size="sm" />
+        <div className="mt-8 border-t border-slate-100 pt-5">
+          <p className="text-[12px] font-medium text-slate-500">Follow Bosscoder</p>
+          <div className="mt-2.5">
+            <SocialLinks links={BOSSCODER_SOCIALS} brand="Bosscoder Academy" variant="brand" />
+          </div>
         </div>
       </div>
     </div>
