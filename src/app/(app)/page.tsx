@@ -25,7 +25,7 @@ import { AskHrBanner } from "@/components/home/ask-hr-banner";
 import { HomeHero, type HeroAction } from "@/components/home/home-hero";
 import { HomeSidebar } from "@/components/home/home-sidebar";
 import { HomeSocials } from "@/components/home/home-socials";
-import { SleighScene } from "@/components/festive/sleigh-scene";
+import { SleighScene, SleighSoundToggle } from "@/components/festive/sleigh-scene";
 import { isChristmasSeason } from "@/lib/festive";
 import { ReopenedFormsBanner } from "@/components/performance/reopened-forms-banner";
 import { listSubmissionsForReviewer } from "@/lib/firestore/review-submissions";
@@ -162,7 +162,14 @@ export default async function HomePage({
     <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] items-start min-h-[calc(100vh-4rem)]">
     
       {/* Fills the window height so the Stay connected card sits at the very bottom. */}
-      <div className="flex min-h-[calc(100vh-3.5rem)] min-w-0 flex-col gap-5 px-6 pb-24 pt-6 md:min-h-[calc(100vh-70px)] md:px-10 md:pb-5">
+      <div className="relative isolate flex min-h-[calc(100vh-3.5rem)] min-w-0 flex-col gap-5 px-6 pb-24 pt-6 md:min-h-[calc(100vh-70px)] md:px-10 md:pb-5">
+        {/* Christmas season: Santa's sleigh scene behind the lower half of Home — from
+            the content's left edge to the right edge of the screen, its ground on the
+            bottom of the Stay connected card (the column's bottom padding), fading out
+            at the top. Never adds height. */}
+        {isChristmasSeason() && (
+          <SleighScene className="absolute bottom-24 left-6 right-0 top-0 -z-10 hidden md:bottom-5 md:left-10 lg:block" />
+        )}
         {error === "forbidden" && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-700">
             You don&apos;t have permission to view that page.
@@ -187,20 +194,11 @@ export default async function HomePage({
 
         {/* On desktop it stops short of the right edge so the floating Feedback
             button sits beside it rather than over the icons. */}
-        {/* Stay connected card at the bottom. In the Christmas season Santa's sleigh
-            scene fills the space above it and runs behind the (frosted-glass) card to
-            the right edge of the screen; its trees grow up from behind the card. It
-            never adds height — when there's too little room it hides. Sizing in
-            .sleigh-strip / .sleigh-scene (globals.css). */}
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          {isChristmasSeason() && (
-            <div className="absolute inset-0 hidden lg:mr-32 lg:block">
-              <SleighScene />
-            </div>
-          )}
-          <div className="relative z-10 mt-auto md:mr-32">
-            <HomeSocials />
-          </div>
+        {/* Stay connected card at the bottom (frosted glass, so the Christmas scene
+            shows through it). */}
+        <div className="relative mt-auto md:mr-32">
+          {isChristmasSeason() && <SleighSoundToggle className="absolute -top-9 left-2 hidden lg:inline-flex" />}
+          <HomeSocials />
         </div>
         <FeedbackWidget firstName={firstName} />
       </div>
