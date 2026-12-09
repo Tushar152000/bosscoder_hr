@@ -210,7 +210,7 @@ export function ApplyLeaveModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="apply-leave-title"
-        className="relative flex max-h-[92dvh] w-full max-w-[460px] flex-col overflow-hidden sm:max-w-[760px] rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
+        className="relative flex max-h-[92dvh] w-full max-w-[460px] flex-col overflow-hidden sm:max-w-[960px] rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
       >
         {/* Header */}
         <div className="flex items-start gap-3 border-b border-zinc-100 bg-gradient-to-r from-[#F3F8FF] via-[#F8FBFF] to-white px-5 py-4">
@@ -233,7 +233,7 @@ export function ApplyLeaveModal({
 
         {/* Body */}
         {/* Phones: one column, balance under the calendar. sm+: form left, balance pinned right. */}
-        <div className="grid flex-1 grid-cols-1 content-start gap-5 overflow-y-auto overscroll-contain px-5 py-4 sm:grid-cols-[minmax(0,1fr)_230px]">
+        <div className="grid flex-1 grid-cols-1 content-start gap-5 overflow-y-auto overscroll-contain px-5 py-4 sm:grid-cols-[minmax(0,1fr)_300px] sm:gap-6 sm:px-6">
           <div className="sm:sticky sm:top-0 sm:col-start-2 sm:row-span-4 sm:row-start-1 sm:self-start max-sm:order-3">
             <LeaveBalancePreview balance={balance} leaveType={leaveType} days={dates.length} />
           </div>

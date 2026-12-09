@@ -93,7 +93,7 @@ export function BirthdayPanel({ entries }: BirthdayPanelProps) {
               }`}
             >
               <div
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[10px] font-bold flex-shrink-0 border"
+                className="w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0 border"
                 style={{
                   background: c.bg,
                   color: c.color,
@@ -103,11 +103,11 @@ export function BirthdayPanel({ entries }: BirthdayPanelProps) {
                 {initials(entry.name, '')}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-[12px] font-semibold text-slate-800 truncate leading-tight">
+                <p className="text-[12.5px] font-semibold text-slate-800 truncate leading-tight">
                   {entry.name}
                 </p>
                 {entry.department && (
-                  <p className="text-[10px] text-slate-400 truncate mt-0.5">{entry.department}</p>
+                  <p className="text-[11px] text-slate-400 truncate mt-0.5">{entry.department}</p>
                 )}
               </div>
               <DaysBadge daysUntil={entry.daysUntil} />

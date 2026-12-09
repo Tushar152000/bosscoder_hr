@@ -104,6 +104,11 @@ export function HomeSidebar({
                 {roleLabel}
               </span>
             )}
+            {employeeCode && (
+              <span className="ml-1.5 inline-block mt-2 rounded-full border border-slate-200 bg-white/80 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-slate-600 tabular-nums">
+                {employeeCode}
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -113,8 +118,9 @@ export function HomeSidebar({
 
         {/* ── Profile info card ── */}
         {hasProfile ? (
-          <div className="rounded-[8px] border border-slate-200 bg-slate-50/70 overflow-hidden flex-shrink-0">
-            <div className="grid divide-y divide-slate-100">
+          <div className="flex-shrink-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,35,104,0.06)]">
+            <p className="border-b border-slate-100 px-4 pb-2 pt-3 text-[12px] font-semibold text-slate-700">My details</p>
+            <div className="grid divide-y divide-slate-100/80">
               {employeeCode && (
                 <InfoRow icon={<IdCard className="w-3.5 h-3.5" />} label="Employee ID">
                   <span className="truncate tabular-nums">{employeeCode}</span>
@@ -160,11 +166,16 @@ export function HomeSidebar({
         )}
 
         {/* ── Upcoming Birthdays ── */}
-        <div className="rounded-[8px] border border-slate-200 bg-white flex flex-col" style={{ height: '152px' }}>
-          <div className="px-4 pt-2.5 pb-1.5 flex items-center gap-2 border-b border-slate-100 flex-shrink-0">
-            <span className="text-sm leading-none">🎂</span>
-            <p className="text-[10px] font-bold tracking-[1.2px] uppercase text-slate-400 flex-1">
-              Upcoming Birthdays
+        <div className="flex max-h-[320px] flex-shrink-0 flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,35,104,0.06)]">
+          <div className="flex flex-shrink-0 items-center gap-2.5 border-b border-slate-100 px-4 pb-2.5 pt-3">
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-pink-50 text-[14px] leading-none">🎂</span>
+            <p className="flex-1 text-[12px] font-semibold text-slate-700">
+              Upcoming birthdays
+              {upcomingBirthdays.length > 0 && (
+                <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-px text-[10px] font-semibold text-slate-500">
+                  {upcomingBirthdays.length}
+                </span>
+              )}
             </p>
             {upcomingBirthdays.filter((b) => b.daysUntil === 0).length > 0 && (
               <span className="text-[9px] font-semibold bg-pink-50 text-pink-700 border border-pink-100 px-1.5 py-0.5 rounded-full">
@@ -172,7 +183,7 @@ export function HomeSidebar({
               </span>
             )}
           </div>
-          <div className="overflow-y-auto flex-1 min-h-0">
+          <div className="min-h-0 flex-1 overflow-y-auto pt-1.5">
             <BirthdayPanel entries={upcomingBirthdays} />
           </div>
         </div>
@@ -194,12 +205,12 @@ function InfoRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-2.5 px-3.5 py-2.5 min-w-0">
-      <span className="text-slate-400 shrink-0">{icon}</span>
-      <span className="text-[11px] text-slate-400 shrink-0 w-[68px]">{label}</span>
-      <span className="text-[12px] font-medium text-slate-800 flex items-center min-w-0 flex-1 overflow-hidden">
-        {children}
-      </span>
+    <div className="flex min-w-0 items-center gap-3 px-4 py-2.5">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-50 text-slate-500 ring-1 ring-slate-100">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[10.5px] font-medium text-slate-400">{label}</p>
+        <div className="flex min-w-0 items-center overflow-hidden text-[12.5px] font-semibold text-slate-800">{children}</div>
+      </div>
     </div>
   );
 }
