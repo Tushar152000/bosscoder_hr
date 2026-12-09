@@ -25,7 +25,7 @@ import { AskHrBanner } from "@/components/home/ask-hr-banner";
 import { HomeHero, type HeroAction } from "@/components/home/home-hero";
 import { HomeSidebar } from "@/components/home/home-sidebar";
 import { HomeSocials } from "@/components/home/home-socials";
-import { SleighScene, SleighSoundToggle } from "@/components/festive/sleigh-scene";
+import { SleighScene } from "@/components/festive/sleigh-scene";
 import { isChristmasSeason } from "@/lib/festive";
 import { ReopenedFormsBanner } from "@/components/performance/reopened-forms-banner";
 import { listSubmissionsForReviewer } from "@/lib/firestore/review-submissions";
@@ -163,13 +163,6 @@ export default async function HomePage({
     
       {/* Fills the window height so the Stay connected card sits at the very bottom. */}
       <div className="relative isolate flex min-h-[calc(100vh-3.5rem)] min-w-0 flex-col gap-5 px-6 pb-24 pt-6 md:min-h-[calc(100vh-70px)] md:px-10 md:pb-5">
-        {/* Christmas season: Santa's sleigh scene behind the lower half of Home — from
-            the content's left edge to the right edge of the screen, its ground on the
-            bottom of the Stay connected card (the column's bottom padding), fading out
-            at the top. Never adds height. */}
-        {isChristmasSeason() && (
-          <SleighScene className="absolute bottom-24 left-6 right-0 top-0 -z-10 hidden md:bottom-5 md:left-10 lg:block" />
-        )}
         {error === "forbidden" && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-700">
             You don&apos;t have permission to view that page.
@@ -194,10 +187,15 @@ export default async function HomePage({
 
         {/* On desktop it stops short of the right edge so the floating Feedback
             button sits beside it rather than over the icons. */}
-        {/* Stay connected card at the bottom (frosted glass, so the Christmas scene
-            shows through it). */}
+        {/* Stay connected card at the bottom. */}
         <div className="relative mt-auto md:mr-32">
-          {isChristmasSeason() && <SleighSoundToggle className="absolute -top-9 left-2 hidden lg:inline-flex" />}
+          {/* Christmas season: Santa's sleigh scene standing on the card's top edge — from
+              the card's left edge to the right edge of the screen, behind the rest of
+              the page (the Quick access cards cover it where they overlap). Never adds
+              height. */}
+          {isChristmasSeason() && (
+            <SleighScene className="absolute bottom-full left-0 -right-[168px] -z-10 hidden h-[340px] lg:block" />
+          )}
           <HomeSocials />
         </div>
         <FeedbackWidget firstName={firstName} />

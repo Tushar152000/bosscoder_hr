@@ -383,7 +383,7 @@ a,
 }
 /* Sized from the strip's width (never taller than 720px). The scene's ground is 41%
    down its height, so it's pushed down 59% to put the ground on the strip's bottom
-   — the bottom of the Stay connected card. */
+   — the top edge of the Stay connected card. */
 .sleigh-scene {
   position: absolute;
   left: 0;
