@@ -24,6 +24,7 @@ import { AttendanceLiveBanner } from "@/components/home/attendance-live-banner";
 import { AskHrBanner } from "@/components/home/ask-hr-banner";
 import { HomeHero, type HeroAction } from "@/components/home/home-hero";
 import { HomeSidebar } from "@/components/home/home-sidebar";
+import { HomeSocials } from "@/components/home/home-socials";
 import { ReopenedFormsBanner } from "@/components/performance/reopened-forms-banner";
 import { listSubmissionsForReviewer } from "@/lib/firestore/review-submissions";
 import { isReopenPending } from "@/types/review";
@@ -180,6 +181,8 @@ export default async function HomePage({
         <BirthdayBanner people={todayBirthdays} />
 
         <QuickAccessGrid items={quickCards} canEdit={isHR} />
+
+        <HomeSocials />
         <FeedbackWidget firstName={firstName} />
       </div>
 
