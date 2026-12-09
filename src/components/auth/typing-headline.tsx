@@ -36,9 +36,14 @@ export function TypingHeadline({ phrases }: { phrases: readonly string[] }) {
     return () => clearTimeout(t);
   }, [still, shown, erasing, index, phrases]);
 
-  const text = phrases[index].slice(0, shown);
+  // Never render an empty string: React would remove the text node and add it
+  // back, which crashes ("reading 'removeChild'") if a browser extension or page
+  // translation has wrapped that node meanwhile. A zero-width space keeps one
+  // text node whose value just changes.
+  const text = phrases[index].slice(0, shown) || '\u200B';
   return (
-    <span>
+    // translate="no": stop Chrome Translate rewriting text that changes every few ms.
+    <span translate="no" className="notranslate">
       {/* Screen readers get the whole first phrase, not the letter-by-letter typing. */}
       <span className="sr-only">{phrases[0]}</span>
       <span aria-hidden="true" className="bg-gradient-to-r from-[#7CB1FF] to-[#C3CEFF] bg-clip-text text-transparent">
