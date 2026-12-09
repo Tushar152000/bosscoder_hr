@@ -62,7 +62,7 @@ export function LoginLeftPanel() {
         <h2
           className={`${displayFont.className} mt-3 text-[26px] font-semibold leading-[1.18] tracking-[-0.02em] text-white md:text-[40px]`}
         >
-          Building India&apos;s engineers —
+          Building India&apos;s engineers
           {/* Its own line, so the typing never reflows the heading. */}
           <span className="block min-h-[1.18em]">
             <TypingHeadline phrases={PHRASES} />
