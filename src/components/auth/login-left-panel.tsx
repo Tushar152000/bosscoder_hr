@@ -41,10 +41,11 @@ const BRANDS = [
 
 export function LoginLeftPanel() {
   return (
-    <div className="relative flex w-full min-h-[220px] flex-col overflow-hidden bg-[#1B2050] p-8 text-white md:min-h-0 md:p-10">
-      {/* backdrop glows */}
-      <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-[#1371FF]/20 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-40 -left-24 h-96 w-96 rounded-full bg-[#7C9BFF]/10 blur-3xl" />
+    <div className="relative flex w-full min-h-[220px] flex-col overflow-hidden bg-gradient-to-br from-[#171C49] via-[#1B2458] to-[#1A3274] p-8 text-white md:min-h-0 md:p-10">
+      {/* soft backdrop glows over the gradient */}
+      <div className="pointer-events-none absolute -right-40 -top-40 h-[28rem] w-[28rem] rounded-full bg-[#1371FF]/20 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-48 -left-32 h-[26rem] w-[26rem] rounded-full bg-[#5B7CFF]/15 blur-3xl" />
+      <div className="pointer-events-none absolute bottom-0 right-1/4 h-64 w-64 rounded-full bg-[#2AA6FF]/10 blur-3xl" />
 
       <div className="relative z-10">
         <span className="relative inline-block">
@@ -64,7 +65,7 @@ export function LoginLeftPanel() {
           Building India&apos;s engineers — <TypingHeadline phrases={PHRASES} />
         </h2>
 
-        <div className="mt-6 hidden grid-cols-2 gap-4 md:grid">
+        <div className="mt-7 hidden grid-cols-2 gap-5 md:grid">
           {BRANDS.map((b) => (
             <PhotoCard key={b.name} {...b} />
           ))}
@@ -89,8 +90,8 @@ function PhotoCard({
 }) {
   const [main, ...thumbs] = photos;
   return (
-    <figure className="group flex flex-col gap-2">
-      <div className="relative h-56 overflow-hidden rounded-2xl ring-1 ring-white/10 lg:h-64">
+    <figure className="group flex flex-col gap-3">
+      <div className="relative h-[clamp(14rem,36vh,24rem)] overflow-hidden rounded-2xl shadow-[0_12px_32px_-12px_rgba(0,0,0,0.5)] ring-1 ring-white/10">
         <Image
           src={main.src}
           alt={main.alt}
@@ -110,7 +111,7 @@ function PhotoCard({
       </div>
       <div className="grid grid-cols-2 gap-2">
         {thumbs.map((t) => (
-          <div key={t.alt} className="relative h-20 overflow-hidden rounded-xl ring-1 ring-white/10 lg:h-24">
+          <div key={t.alt} className="relative h-[clamp(6rem,17vh,11rem)] overflow-hidden rounded-xl shadow-[0_8px_20px_-10px_rgba(0,0,0,0.5)] ring-1 ring-white/10">
             <Image src={t.src} alt={t.alt} fill sizes="15vw" className={`object-cover ${t.position}`} />
           </div>
         ))}
