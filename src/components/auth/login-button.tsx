@@ -11,6 +11,7 @@ import {
   browserLocalPersistence,
   type User,
 } from 'firebase/auth';
+import { ArrowRight } from 'lucide-react';
 import { auth } from '@/lib/firebase/client';
 
 /** OAuth Web client ID of the Firebase project — enables Google's in-page One Tap picker. */
@@ -139,8 +140,21 @@ export function LoginButton() {
       <button
         onClick={signIn}
         disabled={loading}
-        className="relative w-full flex items-center justify-center gap-2.5 rounded-xl bg-[#0C447C] px-4 py-2.5 text-[13px] font-semibold text-white shadow-sm transition-all hover:bg-[#0a3a6b] active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed"
+        className={
+          'group relative w-full overflow-hidden flex items-center justify-center gap-3 rounded-xl ' +
+          'bg-gradient-to-r from-[#0C447C] via-[#0F4F92] to-[#1663D6] px-4 py-3 text-[14px] font-semibold text-white ' +
+          'shadow-[0_6px_18px_-8px_rgba(12,68,124,0.65)] ring-1 ring-inset ring-white/10 ' +
+          'transition-all duration-300 ease-out hover:shadow-[0_14px_30px_-10px_rgba(19,113,255,0.7)] hover:brightness-110 ' +
+          'motion-safe:hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] ' +
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1371FF]/50 focus-visible:ring-offset-2 ' +
+          'disabled:opacity-70 disabled:cursor-not-allowed disabled:hover:translate-y-0'
+        }
       >
+        {/* Sheen that sweeps across on hover */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 w-1/3 -translate-x-[150%] -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 ease-out motion-safe:group-hover:translate-x-[400%]"
+        />
         {loading ? (
           <>
             <span className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
@@ -148,11 +162,21 @@ export function LoginButton() {
           </>
         ) : (
           <>
-            {/* Google G icon */}
-            <svg width="16" height="16" viewBox="0 0 48 48" className="shrink-0">
-              <path fill="#fff" d="M44.5 20H24v8.5h11.8C34.7 33.9 30.1 37 24 37c-7.2 0-13-5.8-13-13s5.8-13 13-13c3.1 0 5.9 1.1 8.1 2.9l6.4-6.4C34.6 5.1 29.6 3 24 3 12.4 3 3 12.4 3 24s9.4 21 21 21c10.5 0 20-7.6 20-21 0-1.3-.2-2.7-.5-4z"/>
-            </svg>
-            Continue with Google
+            {/* Google "G" on a white chip */}
+            <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white shadow-sm transition-transform duration-300 motion-safe:group-hover:scale-110">
+              <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true">
+                <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+                <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+                <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+                <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+              </svg>
+            </span>
+            <span className="relative">Continue with Google</span>
+            {/* Arrow slides in on hover */}
+            <ArrowRight
+              aria-hidden="true"
+              className="relative h-4 w-4 -ml-1 opacity-0 -translate-x-2 transition-all duration-300 ease-out group-hover:opacity-100 group-hover:translate-x-0"
+            />
           </>
         )}
       </button>

@@ -3,7 +3,7 @@ import { ShieldCheck, Users, TrendingUp, PieChart } from 'lucide-react';
 import { LoginButton } from '@/components/auth/login-button';
 import { BosscoderLogo } from '@/assets/images/BosscoderLogo';
 import { SantaHat } from '@/components/festive/santa-hat';
-import { daysUntilChristmas, isChristmasSeason } from '@/lib/festive';
+import { isChristmasSeason } from '@/lib/festive';
 
 const FEATURES = [
   { icon: Users,       label: 'Employee directory',     desc: 'Browse teams and org chart' },
@@ -32,13 +32,7 @@ export function LoginRightPanel() {
 
         {/* Heading */}
         <div className="mb-8">
-          {festive && (
-            <p className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-red-100 bg-red-50 px-3 py-1 text-[12px] font-medium text-[#B01E31]">
-              {daysUntilChristmas() !== null
-                ? '🎄 Merry Christmas from Team Bosscoder'
-                : '🎆 Happy holidays & a happy New Year from Team Bosscoder'}
-            </p>
-          )}
+
           <h1 className="text-[28px] font-bold text-slate-900 tracking-tight leading-snug">
             Welcome back
           </h1>
