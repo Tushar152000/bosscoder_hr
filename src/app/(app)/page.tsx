@@ -25,7 +25,7 @@ import { AskHrBanner } from "@/components/home/ask-hr-banner";
 import { HomeHero, type HeroAction } from "@/components/home/home-hero";
 import { HomeSidebar } from "@/components/home/home-sidebar";
 import { HomeSocials } from "@/components/home/home-socials";
-import { Snowman } from "@/components/festive/snowman";
+import { SleighLottie } from "@/components/festive/sleigh-lottie";
 import { isChristmasSeason } from "@/lib/festive";
 import { ReopenedFormsBanner } from "@/components/performance/reopened-forms-banner";
 import { listSubmissionsForReviewer } from "@/lib/firestore/review-submissions";
@@ -187,11 +187,15 @@ export default async function HomePage({
 
         {/* On desktop it stops short of the right edge so the floating Feedback
             button sits beside it rather than over the icons. */}
-        <div className="relative mt-auto pt-2 md:mr-32">
-          {/* Christmas season: a snowman strolling along the card's top edge. */}
+        <div className={`relative mt-auto pt-2 md:mr-32 ${isChristmasSeason() ? "lg:pt-[250px]" : ""}`}>
+          {/* Christmas season: the sleigh scene runs from the card's left edge to the right
+              edge of the screen (past the card's 8rem right margin and the 2.5rem page
+              padding), its trees standing on the card's top edge; mirrored so the sleigh
+              flies left to right. The canvas is pushed down so the scene's ground line
+              (41% down) meets the card. */}
           {isChristmasSeason() && (
-            <div className="pointer-events-none absolute inset-x-6 bottom-full -mb-3 hidden h-[140px] md:block">
-              <Snowman className="snowman-stroll absolute bottom-0" />
+            <div aria-hidden="true" className="sleigh-strip pointer-events-none absolute left-0 right-0 top-0 hidden h-[250px] overflow-hidden lg:-right-[168px] lg:block">
+              <SleighLottie className="absolute bottom-0 left-0 aspect-[1125/647] w-full translate-y-[59%] -scale-x-100" />
             </div>
           )}
           <HomeSocials />
