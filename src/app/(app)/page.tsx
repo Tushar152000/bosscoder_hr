@@ -159,7 +159,9 @@ export default async function HomePage({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] items-start min-h-[calc(100vh-4rem)]">
     
-      <div className="py-8 md:pr-10 pr-4  flex flex-col gap-7 min-w-0 md:px-10 px-6">
+      {/* Fills the window height so the Stay connected card sits at the bottom; the
+          bottom padding keeps it clear of the floating Feedback button. */}
+      <div className="flex min-h-[calc(100vh-3.5rem)] min-w-0 flex-col gap-7 px-6 pb-28 pt-8 md:min-h-[calc(100vh-70px)] md:px-10">
         {error === "forbidden" && (
           <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-700">
             You don&apos;t have permission to view that page.
@@ -182,7 +184,9 @@ export default async function HomePage({
 
         <QuickAccessGrid items={quickCards} canEdit={isHR} />
 
-        <HomeSocials />
+        <div className="mt-auto pt-2">
+          <HomeSocials />
+        </div>
         <FeedbackWidget firstName={firstName} />
       </div>
 
