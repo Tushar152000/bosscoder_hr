@@ -20,7 +20,6 @@ import { BirthdayBanner } from "@/components/home/birthday-banner";
 import { DobMissingBanner } from "@/components/home/dob-missing-banner";
 import { PhoneMissingBanner } from "@/components/home/phone-missing-banner";
 import { isValidMobile } from "@/lib/phone";
-import { AttendanceLiveBanner } from "@/components/home/attendance-live-banner";
 import { AskHrBanner } from "@/components/home/ask-hr-banner";
 import { HomeHero, type HeroAction } from "@/components/home/home-hero";
 import { HomeSidebar } from "@/components/home/home-sidebar";
@@ -179,8 +178,6 @@ export default async function HomePage({
 
         {me && <DobMissingBanner hasDob={!!me.dateOfBirth} />}
 
-        {canSeeAttendance && <AttendanceLiveBanner />}
-
         <BirthdayBanner people={todayBirthdays} />
 
         <QuickAccessGrid items={quickCards} canEdit={isHR} />
@@ -189,12 +186,13 @@ export default async function HomePage({
             button sits beside it rather than over the icons. */}
         {/* Stay connected card at the bottom. */}
         <div className="relative mt-auto md:mr-32">
-          {/* Christmas season: Santa's sleigh scene standing on the card's top edge — from
-              the card's left edge to the right edge of the screen, behind the rest of
-              the page (the Quick access cards cover it where they overlap). Never adds
+          {/* Christmas season: Santa's sleigh scene standing on the card's top edge, edge
+              to edge across the content area on every screen size (past the page
+              padding and, on md+, the card's 8rem right margin), behind the rest of the
+              page — the Quick access cards cover it where they overlap. Never adds
               height. */}
           {isChristmasSeason() && (
-            <SleighScene className="absolute bottom-full left-0 -right-[168px] -z-10 hidden h-[340px] lg:block" />
+            <SleighScene className="absolute bottom-full -left-6 -right-6 -z-10 h-[340px] md:-left-10 md:-right-[168px]" />
           )}
           <HomeSocials />
         </div>
