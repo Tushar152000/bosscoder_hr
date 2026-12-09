@@ -213,8 +213,8 @@ export function ApplyLeaveModal({
         className="relative flex max-h-[92dvh] w-full max-w-[460px] flex-col overflow-hidden sm:max-w-[760px] rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
       >
         {/* Header */}
-        <div className="flex items-start gap-3 border-b border-zinc-100 px-5 py-4">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EBF3FE] text-[#0C447C]">
+        <div className="flex items-start gap-3 border-b border-zinc-100 bg-gradient-to-r from-[#F3F8FF] via-[#F8FBFF] to-white px-5 py-4">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white text-[#0C447C] shadow-sm ring-1 ring-[#DCE7F7]">
             <CalendarDays className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1">
@@ -385,6 +385,16 @@ export function ApplyLeaveModal({
 
         {/* Footer */}
         <div className="flex items-center gap-2 border-t border-zinc-100 bg-white px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:justify-end">
+          <p className="mr-auto hidden min-w-0 truncate text-[12px] text-zinc-500 sm:block">
+            {dates.length ? (
+              <>
+                <span className="font-semibold text-zinc-800">{dayLabel}</span>
+                {first && last && <> · {formatLeaveDates({ fromDate: first, toDate: last, dates })}</>}
+              </>
+            ) : (
+              'Pick your days on the calendar'
+            )}
+          </p>
           <button
             type="button"
             onClick={() => onOpenChange(false)}
@@ -395,7 +405,7 @@ export function ApplyLeaveModal({
           <button
             type="submit"
             disabled={saving || !canSubmit}
-            className="h-10 flex-[2] rounded-xl bg-[#0C447C] px-5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#0A3A6A] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+            className="h-10 flex-[2] rounded-xl bg-gradient-to-r from-[#0C447C] to-[#1663D6] px-5 text-[13px] font-semibold text-white shadow-[0_6px_16px_-8px_rgba(12,68,124,0.7)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none disabled:hover:brightness-100 sm:flex-none"
           >
             {saving ? 'Submitting…' : dates.length ? `Submit · ${dayLabel}` : 'Submit request'}
           </button>

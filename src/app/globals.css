@@ -358,3 +358,76 @@ a,
 @media (prefers-reduced-motion: reduce) {
   .sheet-from-left[data-state] { animation: none; }
 }
+
+/*
+  Christmas fly-by (<SantaSleighFlyby />): Santa's sleigh crosses the page from
+  left to right in ~9s, then waits off-screen; the whole cycle repeats every 32s.
+  Hidden under reduced motion.
+*/
+.santa-flyby-track {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 4.25rem; /* just under the top bar */
+  height: 6rem;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 40;
+}
+.santa-flyby {
+  position: absolute;
+  left: 0;
+  top: 0.5rem;
+  transform: translateX(-260px);
+  animation: santa-fly 32s linear 1.5s infinite;
+  will-change: transform;
+}
+@keyframes santa-fly {
+  0% { transform: translateX(-260px); }
+  28% { transform: translateX(calc(100vw + 40px)); }
+  100% { transform: translateX(calc(100vw + 40px)); }
+}
+.santa-flyby-bob {
+  animation: santa-bob 1.6s ease-in-out infinite alternate;
+  filter: drop-shadow(0 3px 4px rgba(15, 35, 104, 0.18));
+}
+@keyframes santa-bob {
+  from { transform: translateY(0) rotate(-3deg); }
+  to { transform: translateY(12px) rotate(1.5deg); }
+}
+.santa-deer {
+  animation: santa-gallop 0.42s ease-in-out infinite alternate;
+}
+@keyframes santa-gallop {
+  from { transform: translateY(-1.6px); }
+  to { transform: translateY(1.6px); }
+}
+.santa-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: santa-twinkle 0.9s ease-in-out infinite alternate;
+}
+@keyframes santa-twinkle {
+  from { opacity: 0.15; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .santa-flyby-track { display: none; }
+}
+
+/* Christmas fly-by, three.js version (<SantaFlyby />): a see-through strip under the top bar. */
+.santa3d-track {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 3.5rem;
+  height: 9.5rem;
+  pointer-events: none;
+  z-index: 40;
+}
+@media (min-width: 768px) {
+  .santa3d-track { top: 70px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .santa3d-track { display: none; }
+}

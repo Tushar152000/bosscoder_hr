@@ -118,7 +118,7 @@ export function LeaveDatePicker({ value, onChange, single = false, mode = 'range
             <div key={w} className={cn('pb-1 text-[11px] font-medium', i === 0 ? 'text-zinc-300' : 'text-zinc-400')}>{w}</div>
           ))}
           {cells.map((d, i) => {
-            if (!d) return <div key={`e${i}`} className="h-10" />;
+            if (!d) return <div key={`e${i}`} className="h-9" />;
             const sunday = isSundayISO(d);
             const holiday = sunday ? undefined : holidayOn(d);
             const past = d < minDate;
@@ -132,7 +132,7 @@ export function LeaveDatePicker({ value, onChange, single = false, mode = 'range
             const prevIn = run && inRun(addDaysISO(d, -1));
             const nextIn = run && inRun(addDaysISO(d, 1));
             return (
-              <div key={d} className="relative flex h-10 items-center justify-center">
+              <div key={d} className="relative flex h-9 items-center justify-center">
                 {run && (prevIn || nextIn) && (
                   <span
                     aria-hidden

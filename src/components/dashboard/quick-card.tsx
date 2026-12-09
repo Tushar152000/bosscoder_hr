@@ -42,9 +42,10 @@ export function QuickCard({
         'group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl border p-4',
         comingSoon
           ? 'pointer-events-none border-dashed border-slate-200 bg-slate-50/60'
-          : 'border-slate-200/80 bg-white transition-all duration-200 hover:border-slate-300 hover:shadow-[0_8px_24px_-12px_rgba(15,35,104,0.25)] motion-safe:hover:-translate-y-0.5',
+          : 'border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,35,104,0.06)] transition-all duration-200 hover:border-slate-300 hover:shadow-[0_8px_24px_-12px_rgba(15,35,104,0.22)] motion-safe:hover:-translate-y-0.5',
       )}
     >
+
       {/* colour wash from the icon on hover */}
       {!comingSoon && (
         <div
@@ -65,7 +66,7 @@ export function QuickCard({
       </div>
 
       <div className="relative min-w-0 flex-1">
-        <p className={cn('flex items-center gap-2 text-[14px] font-semibold leading-snug', comingSoon ? 'text-slate-500' : 'text-slate-900')}>
+        <p className={cn('flex items-center gap-2 text-[15px] font-semibold leading-snug', comingSoon ? 'text-slate-500' : 'text-slate-900')}>
           <span className="truncate">{title}</span>
           {comingSoon && (
             <span className="shrink-0 rounded-full bg-slate-200/70 px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-[0.8px] text-slate-500">
@@ -73,7 +74,7 @@ export function QuickCard({
             </span>
           )}
         </p>
-        <p className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-slate-500">{description}</p>
+        <p className={cn('mt-0.5 line-clamp-2 text-[12.5px] leading-snug', comingSoon ? 'text-slate-400' : 'text-slate-500')}>{description}</p>
         {badge && (
           <span className={cn('mt-1.5 inline-block text-[10px] font-medium px-2 py-0.5 rounded-full', BADGE[badgeTone])}>
             {badge}
