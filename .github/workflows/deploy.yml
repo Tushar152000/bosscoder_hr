@@ -22,9 +22,14 @@ jobs:
           echo '${{ secrets.GCP_SA_KEY }}' | base64 -d > /tmp/sa-key.json
           gcloud auth activate-service-account --key-file=/tmp/sa-key.json
           gcloud config set project bosscoderplatformindia
+          # --min-instances=1 keeps one instance warm so the first visit after a quiet
+          # spell doesn't wait for a cold start; --cpu-boost speeds up any start that
+          # does happen.
           gcloud run deploy bosscoder-hr \
             --source=. \
             --region=asia-south1 \
+            --min-instances=1 \
+            --cpu-boost \
             --quiet
           rm -f /tmp/sa-key.json
 
