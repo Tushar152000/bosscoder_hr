@@ -7,6 +7,8 @@ import {
   GoogleAuthProvider,
   signInWithCredential,
   signInWithPopup,
+  onAuthStateChanged,
+  signOut,
   setPersistence,
   browserLocalPersistence,
   type User,
@@ -45,6 +47,8 @@ export function LoginButton() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [gsiReady, setGsiReady] = useState(false);
+  /** Email being signed back in automatically, while that's happening. */
+  const [resuming, setResuming] = useState<string | null>(null);
 
   const next = searchParams.get('next') || '/';
 
@@ -115,6 +119,31 @@ export function LoginButton() {
     return () => gsi.cancel();
   }, [gsiReady, completeSignIn, fail]);
 
+  // Still signed in on this browser? The dashboard session lasts 5 days, but
+  // Firebase keeps the Google sign-in until an explicit Sign out — so when the
+  // session has expired, sign straight back in without a click or a Google window.
+  // If that fails, forget the saved sign-in so it isn't retried on every visit.
+  useEffect(() => {
+    let done = false;
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      if (done) return;
+      done = true;
+      unsubscribe();
+      if (!firebaseUser?.email) return;
+      setResuming(firebaseUser.email);
+      setLoading(true);
+      completeSignIn(firebaseUser).catch((e) => {
+        setResuming(null);
+        void signOut(auth);
+        fail(e);
+      });
+    });
+    return () => {
+      done = true;
+      unsubscribe();
+    };
+  }, [completeSignIn, fail]);
+
   async function signIn() {
     setError(null);
     setLoading(true);
@@ -159,7 +188,7 @@ export function LoginButton() {
         {loading ? (
           <>
             <span className="h-4 w-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-            Signing in…
+            <span className="truncate">{resuming ? `Signing you in as ${resuming}…` : 'Signing in…'}</span>
           </>
         ) : (
           <>
