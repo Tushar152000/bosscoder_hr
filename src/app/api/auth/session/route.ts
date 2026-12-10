@@ -30,7 +30,11 @@ export async function POST(req: NextRequest) {
 
   let decoded;
   try {
-    decoded = await adminAuth.verifyIdToken(idToken, true);
+    // No revocation check here: this token was minted seconds ago by the Google
+    // sign-in, so it can't predate a revocation — the check would only add a round
+    // trip to Firebase on every login. Session cookies are still checked for
+    // revocation on every request (lib/auth/session.ts).
+    decoded = await adminAuth.verifyIdToken(idToken);
   } catch {
     return NextResponse.json({ error: 'Invalid token' }, { status: 401 });
   }

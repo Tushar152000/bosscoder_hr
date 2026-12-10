@@ -74,8 +74,9 @@ export function LoginButton() {
           throw new Error(j2.error || 'Sign-in rejected');
         }
       }
+      // One navigation: the session cookie is already set, so this request renders
+      // the signed-in page. (A router.refresh() here would render it a second time.)
       router.replace(next);
-      router.refresh();
     },
     [next, router],
   );
