@@ -363,9 +363,11 @@ export async function postLeaveUpdateToSlack(ev: LeaveSlackEvent): Promise<void>
   }
 }
 
-/** One person off today, for the morning "On leave today" cards. */
+/** One person off on a day, for the morning "On leave today" cards (src/lib/leave-today.ts). */
 export interface AwayTodayCard {
-  todayLabel: string; // "Wednesday, 16 Dec"
+  dayLabel: string; // "Wednesday, 16 Dec"
+  /** The card is for today (title "On leave today") rather than another day ("On leave"). */
+  isToday: boolean;
   employeeName: string;
   department: string | null;
   leaveTypeLabel: string;
@@ -388,7 +390,7 @@ export async function postAwayTodayToSlack(card: AwayTodayCard): Promise<boolean
   if (!channel || !botToken()) return false;
   try {
     const approved = card.status === 'approved';
-    const title = card.wfh ? 'Working from home today' : 'On leave today';
+    const title = (card.wfh ? 'Working from home' : 'On leave') + (card.isToday ? ' today' : '');
     const icon = card.wfh ? ':house_with_garden:' : ':palm_tree:';
     const fields = [
       field('Employee', bold(card.employeeName)),
@@ -404,7 +406,7 @@ export async function postAwayTodayToSlack(card: AwayTodayCard): Promise<boolean
       ),
     ];
     const blocks: object[] = [
-      { type: 'section', text: { type: 'mrkdwn', text: `${icon}  *${title}*  ·  ${esc(card.todayLabel)}` } },
+      { type: 'section', text: { type: 'mrkdwn', text: `${icon}  *${title}*  ·  ${esc(card.dayLabel)}` } },
       { type: 'section', fields },
       {
         type: 'context',

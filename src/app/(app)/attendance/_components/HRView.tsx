@@ -12,6 +12,7 @@ import type { LeaveRequest } from '@/types/attendance';
 import { LEAVE_LABELS, ALL_LEAVE_TYPES } from '@/types/attendance';
 import type { EmployeeAttendanceToday, EmployeeLeaveBalance } from '@/lib/actions/hr';
 import { leaveDayCount, formatLeaveDates } from '@/lib/leave-days';
+import { LeaveSlackButton } from './LeaveSlackButton';
 
 const AVATAR_COLORS = [
   { bg: '#E6F1FB', text: '#0C447C' },
@@ -528,6 +529,7 @@ export function HRView({ currentUserEmail, initialAttendanceToday, initialLeaveB
               <option value="">All departments</option>
               {allDepts.map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
+            <LeaveSlackButton />
           </div>
           <div className="max-h-[320px] overflow-y-auto divide-y divide-zinc-50">
             {filteredAway.length === 0 ? (
