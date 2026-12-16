@@ -363,59 +363,63 @@ export async function postLeaveUpdateToSlack(ev: LeaveSlackEvent): Promise<void>
   }
 }
 
-/** One person away today, for the morning digest. */
-export interface AwayToday {
-  name: string;
+/** One person off today, for the morning "On leave today" cards. */
+export interface AwayTodayCard {
+  todayLabel: string; // "Wednesday, 16 Dec"
+  employeeName: string;
   department: string | null;
-  /** e.g. "Casual Leave", "Half Casual Leave" */
-  leaveLabel: string;
+  leaveTypeLabel: string;
+  datesLabel: string;
+  durationLabel: string;
+  wfh: boolean;
+  status: 'approved' | 'pending';
+  /** Approved: who approved it. Pending: who it's waiting on. */
+  approverName: string | null;
 }
 
 /**
- * Morning digest to the HR channel (SLACK_LEAVE_CHANNEL_ID): who's on approved leave
- * today and who's working from home. Names in bold, nobody tagged. Returns whether
- * it was posted; never throws.
+ * Morning card for one person off today, in the HR channel (SLACK_LEAVE_CHANNEL_ID),
+ * laid out like the leave approval cards: green bar when the leave is approved, amber
+ * while it's still awaiting approval. Names in bold, nobody tagged. Returns whether it
+ * was posted; never throws.
  */
-export async function postAwayTodayToSlack(input: {
-  dateLabel: string;
-  onLeave: AwayToday[];
-  wfh: AwayToday[];
-}): Promise<boolean> {
+export async function postAwayTodayToSlack(card: AwayTodayCard): Promise<boolean> {
   const channel = process.env.SLACK_LEAVE_CHANNEL_ID?.trim();
   if (!channel || !botToken()) return false;
-  const line = (p: AwayToday, withType: boolean) =>
-    `•  ${bold(p.name)}${p.department ? `  ·  ${esc(p.department)}` : ''}${withType ? `  —  ${esc(p.leaveLabel)}` : ''}`;
   try {
-    const blocks: object[] = [
-      { type: 'section', text: { type: 'mrkdwn', text: `:palm_tree:  *Out of office today*  ·  ${esc(input.dateLabel)}` } },
+    const approved = card.status === 'approved';
+    const title = card.wfh ? 'Working from home today' : 'On leave today';
+    const icon = card.wfh ? ':house_with_garden:' : ':palm_tree:';
+    const fields = [
+      field('Employee', bold(card.employeeName)),
+      field('Department', esc(card.department?.trim() || '—')),
+      field('Leave type', esc(card.leaveTypeLabel)),
+      field('Duration', esc(card.durationLabel)),
+      field('Dates', esc(card.datesLabel)),
+      field(
+        'Status',
+        approved
+          ? `:white_check_mark: Approved${card.approverName ? ` by ${esc(card.approverName)}` : ''}`
+          : `:hourglass_flowing_sand: Not approved yet${card.approverName ? ` · waiting on ${bold(card.approverName)}` : ''}`,
+      ),
     ];
-    if (input.onLeave.length) {
-      blocks.push({
-        type: 'section',
-        text: {
-          type: 'mrkdwn',
-          text: `*On leave (${input.onLeave.length})*\n${input.onLeave.map((p) => line(p, true)).join('\n')}`,
-        },
-      });
-    }
-    if (input.wfh.length) {
-      blocks.push({
-        type: 'section',
-        text: {
-          type: 'mrkdwn',
-          text: `:house_with_garden:  *Working from home (${input.wfh.length})*\n${input.wfh.map((p) => line(p, false)).join('\n')}`,
-        },
-      });
-    }
-    blocks.push({
-      type: 'context',
-      elements: [{ type: 'mrkdwn', text: `Bosscoder HR portal  ·  <${appBaseUrl()}/attendance|Open leave →>` }],
-    });
-    const fallback = `Out of office today (${input.dateLabel}): ${[...input.onLeave, ...input.wfh].map((p) => p.name).join(', ')}`;
+    const blocks: object[] = [
+      { type: 'section', text: { type: 'mrkdwn', text: `${icon}  *${title}*  ·  ${esc(card.todayLabel)}` } },
+      { type: 'section', fields },
+      {
+        type: 'context',
+        elements: [
+          {
+            type: 'mrkdwn',
+            text: `Bosscoder HR portal  ·  <${appBaseUrl()}/attendance|${approved ? 'Open leave' : 'Review request'} →>`,
+          },
+        ],
+      },
+    ];
     const res = await slackApi('chat.postMessage', {
       channel,
-      text: fallback,
-      attachments: JSON.stringify([{ color: '#0C447C', blocks }]),
+      text: `${title}: ${card.employeeName} · ${card.leaveTypeLabel} · ${approved ? 'approved' : 'not approved yet'}`,
+      attachments: JSON.stringify([{ color: approved ? LEAVE_STYLE.approved.color : LEAVE_STYLE.requested.color, blocks }]),
       unfurl_links: 'false',
     });
     if (!res.ok) console.error('[slack] away-today post failed:', explain(res.error));
