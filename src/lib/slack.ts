@@ -362,3 +362,66 @@ export async function postLeaveUpdateToSlack(ev: LeaveSlackEvent): Promise<void>
     console.error('[slack] leave post error', err);
   }
 }
+
+/** One person away today, for the morning digest. */
+export interface AwayToday {
+  name: string;
+  department: string | null;
+  /** e.g. "Casual Leave", "Half Casual Leave" */
+  leaveLabel: string;
+}
+
+/**
+ * Morning digest to the HR channel (SLACK_LEAVE_CHANNEL_ID): who's on approved leave
+ * today and who's working from home. Names in bold, nobody tagged. Returns whether
+ * it was posted; never throws.
+ */
+export async function postAwayTodayToSlack(input: {
+  dateLabel: string;
+  onLeave: AwayToday[];
+  wfh: AwayToday[];
+}): Promise<boolean> {
+  const channel = process.env.SLACK_LEAVE_CHANNEL_ID?.trim();
+  if (!channel || !botToken()) return false;
+  const line = (p: AwayToday, withType: boolean) =>
+    `•  ${bold(p.name)}${p.department ? `  ·  ${esc(p.department)}` : ''}${withType ? `  —  ${esc(p.leaveLabel)}` : ''}`;
+  try {
+    const blocks: object[] = [
+      { type: 'section', text: { type: 'mrkdwn', text: `:palm_tree:  *Out of office today*  ·  ${esc(input.dateLabel)}` } },
+    ];
+    if (input.onLeave.length) {
+      blocks.push({
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `*On leave (${input.onLeave.length})*\n${input.onLeave.map((p) => line(p, true)).join('\n')}`,
+        },
+      });
+    }
+    if (input.wfh.length) {
+      blocks.push({
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `:house_with_garden:  *Working from home (${input.wfh.length})*\n${input.wfh.map((p) => line(p, false)).join('\n')}`,
+        },
+      });
+    }
+    blocks.push({
+      type: 'context',
+      elements: [{ type: 'mrkdwn', text: `Bosscoder HR portal  ·  <${appBaseUrl()}/attendance|Open leave →>` }],
+    });
+    const fallback = `Out of office today (${input.dateLabel}): ${[...input.onLeave, ...input.wfh].map((p) => p.name).join(', ')}`;
+    const res = await slackApi('chat.postMessage', {
+      channel,
+      text: fallback,
+      attachments: JSON.stringify([{ color: '#0C447C', blocks }]),
+      unfurl_links: 'false',
+    });
+    if (!res.ok) console.error('[slack] away-today post failed:', explain(res.error));
+    return !!res.ok;
+  } catch (err) {
+    console.error('[slack] away-today post error', err);
+    return false;
+  }
+}

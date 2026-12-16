@@ -99,17 +99,20 @@ async function sheets(path: string, init: RequestInit = {}): Promise<Response> {
   });
 }
 
-/** Title of the first tab (gid 0), quoted for A1 notation. */
-let cachedTab: string | null = null;
-async function tab(): Promise<string> {
+/** The first tab (gid 0): its title quoted for A1 notation, and its numeric id. */
+let cachedTab: { a1: string; id: number } | null = null;
+async function firstTab(): Promise<{ a1: string; id: number }> {
   if (cachedTab) return cachedTab;
   const res = await sheets('?fields=sheets.properties(sheetId,title,index)');
   const { sheets: tabs } = (await res.json()) as {
     sheets: { properties: { sheetId: number; title: string; index: number } }[];
   };
   const first = tabs.find((t) => t.properties.sheetId === 0) ?? tabs.sort((a, b) => a.properties.index - b.properties.index)[0];
-  cachedTab = `'${first.properties.title.replace(/'/g, "''")}'`;
+  cachedTab = { a1: `'${first.properties.title.replace(/'/g, "''")}'`, id: first.properties.sheetId };
   return cachedTab;
+}
+async function tab(): Promise<string> {
+  return (await firstTab()).a1;
 }
 
 /** "YYYY-MM-DD" in India time. */
@@ -151,5 +154,36 @@ export async function syncEmployeeToSheet(employee: SheetEmployee): Promise<void
     }
   } catch (e) {
     console.error('[employee-sheet] sync failed for', employee.employeeId, e instanceof Error ? e.message : e);
+  }
+}
+
+/**
+ * Remove an employee's row (they were deleted from the dashboard). Found by Emp ID
+ * (payroll ID or internal ID), else by email. Never throws.
+ */
+export async function removeEmployeeFromSheet(employee: Pick<SheetEmployee, 'employeeId' | 'employeeCode' | 'email'>): Promise<void> {
+  if (!sheetId()) return;
+  try {
+    const { a1, id } = await firstTab();
+    const res = await sheets(`/values/${encodeURIComponent(`${a1}!A2:C`)}?majorDimension=ROWS`);
+    const rows = ((await res.json()) as { values?: string[][] }).values ?? [];
+    const ids = new Set([employee.employeeCode, employee.employeeId].filter(Boolean));
+    let idx = rows.findIndex((r) => ids.has((r[0] ?? '').trim()));
+    if (idx < 0) {
+      const email = employee.email.trim().toLowerCase();
+      // Only by email when exactly one row has it (the same email can be on two records).
+      const matches = rows.flatMap((r, i) => ((r[2] ?? '').trim().toLowerCase() === email ? [i] : []));
+      if (matches.length === 1) idx = matches[0];
+    }
+    if (idx < 0) return;
+    const row = idx + 1; // 0-based sheet row: header is row 0, data starts at 1
+    await sheets(':batchUpdate', {
+      method: 'POST',
+      body: JSON.stringify({
+        requests: [{ deleteDimension: { range: { sheetId: id, dimension: 'ROWS', startIndex: row, endIndex: row + 1 } } }],
+      }),
+    });
+  } catch (e) {
+    console.error('[employee-sheet] remove failed for', employee.employeeId, e instanceof Error ? e.message : e);
   }
 }

@@ -23,7 +23,7 @@ import { recountCyclesForSubject } from '@/lib/firestore/review-submissions';
 import { saveDocument } from '@/lib/documents/files';
 import { documentOwnerKey } from '@/lib/documents-config';
 import { deleteOnboarding } from '@/lib/firestore/onboarding';
-import { syncEmployeeToSheet } from '@/lib/sheets/employee-sheet';
+import { removeEmployeeFromSheet, syncEmployeeToSheet } from '@/lib/sheets/employee-sheet';
 
 /**
  * If an employee has no reporting manager → promote them to `manager` role.
@@ -245,6 +245,7 @@ export async function deleteEmployeeAction(employeeId: string): Promise<ActionRe
 
   try {
     await deleteEmployee(employeeId);
+    await removeEmployeeFromSheet(target);
     await deleteOnboarding(employeeId).catch(() => {});
     // Their review forms stay for the record but stop counting — refresh cycle totals.
     await recountCyclesForSubject(employeeId).catch(() => {});

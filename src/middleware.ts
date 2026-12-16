@@ -4,7 +4,8 @@ import { SESSION_COOKIE } from '@/lib/auth/cookie';
 // /join and /api/join are a new joiner's onboarding link — no login; the token
 // in the URL is checked by every page, action and route under them.
 // /lottie: public animation files (JSON + images) for seasonal decorations.
-const PUBLIC_PATHS = ['/login', '/api/auth/session', '/api/auth/logout', '/join', '/api/join', '/_next', '/favicon.ico', '/lottie'];
+// /api/cron: scheduled jobs; each route checks its own caller (Google-signed service-account token).
+const PUBLIC_PATHS = ['/login', '/api/auth/session', '/api/auth/logout', '/join', '/api/join', '/_next', '/favicon.ico', '/lottie', '/api/cron'];
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
