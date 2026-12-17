@@ -12,13 +12,16 @@ interface Props {
   avatarBg: string;
   /** Christmas season: wear a Santa cap. */
   festive?: boolean;
+  /** 'lg' = the 80px avatar on the profile page header. */
+  size?: 'md' | 'lg';
 }
 
 /**
  * Home profile-panel avatar. With a photo, clicking opens a small menu
  * (upload new / remove); without one, it goes straight to the file picker.
  */
-export function ProfileAvatarUpload({ photoURL, userInitials, avatarBg, festive = false }: Props) {
+export function ProfileAvatarUpload({ photoURL, userInitials, avatarBg, festive = false, size = 'md' }: Props) {
+  const box = size === 'lg' ? 'w-20 h-20 ring-4' : 'w-[68px] h-[68px] ring-[3px]';
   const { error, isPending, openPicker, removePhoto, resolvePhoto, input } = useAvatarUpload();
   const { confirm, dialog } = useDialog();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -71,11 +74,11 @@ export function ProfileAvatarUpload({ photoURL, userInitials, avatarBg, festive 
             src={photo}
             alt=""
             referrerPolicy="no-referrer"
-            className="w-[68px] h-[68px] rounded-2xl object-cover ring-[3px] ring-white shadow-lg"
+            className={`${box} rounded-2xl object-cover ring-white shadow-lg`}
           />
         ) : (
           <div
-            className="w-[68px] h-[68px] rounded-2xl flex items-center justify-center text-white text-[24px] font-bold ring-[3px] ring-white shadow-lg"
+            className={`${box} rounded-2xl flex items-center justify-center text-white font-bold ring-white shadow-lg ${size === 'lg' ? 'text-[26px]' : 'text-[24px]'}`}
             style={{ background: avatarBg }}
           >
             {userInitials}
@@ -102,7 +105,7 @@ export function ProfileAvatarUpload({ photoURL, userInitials, avatarBg, festive 
       {menuOpen && (
         <div
           role="menu"
-          className="absolute left-1/2 top-[78px] z-20 w-48 -translate-x-1/2 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left shadow-xl"
+          className={`absolute left-1/2 ${size === 'lg' ? 'top-[90px]' : 'top-[78px]'} z-20 w-48 -translate-x-1/2 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-left shadow-xl`}
         >
           <button
             type="button"

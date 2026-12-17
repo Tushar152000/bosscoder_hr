@@ -13,6 +13,7 @@ import { documentOwnerKey } from '@/lib/documents-config';
 import { OnboardingPanel } from '@/components/onboarding/onboarding-panel';
 import type { OnboardingSummary } from '@/types/onboarding';
 import { IdentityDocuments, type IdDocument } from '@/components/employees/identity-documents';
+import { ProfileAvatarUpload } from '@/components/home/profile-avatar-upload';
 import { writeAuditLog } from '@/lib/audit';
 import { initials } from '@/lib/utils';
 import { formatDate } from '@/lib/format';
@@ -88,7 +89,14 @@ export default async function EmployeeDetailPage({ params, searchParams }: Props
         <div className="px-5 pb-5 md:px-6">
           <div className="-mt-10 flex flex-wrap items-end justify-between gap-4">
             <div className="flex items-end gap-4">
-              {photoURL ? (
+              {isMe ? (
+                <ProfileAvatarUpload
+                  size="lg"
+                  photoURL={photoURL}
+                  userInitials={initials(employee.displayName, employee.email)}
+                  avatarBg={avatarColor}
+                />
+              ) : photoURL ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={photoURL}
