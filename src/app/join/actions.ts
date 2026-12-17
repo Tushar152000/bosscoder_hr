@@ -9,7 +9,7 @@ import { findByToken, markSaved, markSubmitted } from '@/lib/firestore/onboardin
 import { getIdDocuments } from '@/lib/firestore/documents';
 import { writeNotificationsForReviewers } from '@/lib/firestore/notifications';
 import { saveDocument } from '@/lib/documents/files';
-import { documentOwnerKey } from '@/lib/documents-config';
+import { documentOwnerKey, isIdDocType } from '@/lib/documents-config';
 import { allErrors, normalizeAnswers } from '@/lib/onboarding/validate';
 import { sendOnboardingSubmittedToHr } from '@/lib/email/onboarding';
 import { writeAuditLog } from '@/lib/audit';
@@ -95,7 +95,7 @@ export async function uploadOnboardingDocumentAction(
 ): Promise<{ ok: true; fileName: string; contentType: string } | { ok: false; error: string }> {
   const token = String(formData.get('token') ?? '');
   const docType = String(formData.get('docType') ?? '');
-  if (docType !== 'aadhaar' && docType !== 'pan') return { ok: false, error: 'Invalid document' };
+  if (!isIdDocType(docType)) return { ok: false, error: 'Invalid document' };
   const opened = await openRecord(token);
   if (!opened.ok) return opened;
   const file = formData.get('file') as File | null;

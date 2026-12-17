@@ -1,10 +1,11 @@
 import 'server-only';
 import { adminDb } from '@/lib/firebase/admin';
 import { HR } from '@/lib/firebase/collections';
-import { documentHref } from '@/lib/documents-config';
+import { documentHref, ID_DOC_TYPES, type IdDocType } from '@/lib/documents-config';
 
 export type DocumentType =
   | 'aadhaar'
+  | 'aadhaar_back'
   | 'pan'
   | 'marksheet_10'
   | 'marksheet_12'
@@ -64,9 +65,9 @@ export async function getDocument(uid: string, docType: string): Promise<(HrDocu
   return { ...toDoc(snap.id, snap.data()!), raw: snap.data()! };
 }
 
-/** Aadhaar / PAN records for a portal login, shaped for the profile & edit page. */
+/** Aadhaar (front & back) / PAN records for a portal login, shaped for the profile & edit page. */
 export async function getIdDocuments(uid: string | null): Promise<{
-  docType: 'aadhaar' | 'pan';
+  docType: IdDocType;
   href: string;
   contentType: string;
   fileName: string;
@@ -75,7 +76,7 @@ export async function getIdDocuments(uid: string | null): Promise<{
   if (!uid) return [];
   const docs = await getDocumentsForUser(uid);
   return docs
-    .filter((d): d is HrDocument & { docType: 'aadhaar' | 'pan' } => d.docType === 'aadhaar' || d.docType === 'pan')
+    .filter((d): d is HrDocument & { docType: IdDocType } => (ID_DOC_TYPES as readonly string[]).includes(d.docType))
     .map((d) => ({
       docType: d.docType,
       href: d.fileUrl,

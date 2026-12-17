@@ -46,6 +46,7 @@ export async function updateDobAction(formData: FormData): Promise<void> {
 
 const ALLOWED_DOC_TYPES: DocumentType[] = [
   'aadhaar',
+  'aadhaar_back',
   'pan',
   'marksheet_10',
   'marksheet_12',

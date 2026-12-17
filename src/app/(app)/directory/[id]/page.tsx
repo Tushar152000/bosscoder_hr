@@ -199,7 +199,7 @@ export default async function EmployeeDetailPage({ params, searchParams }: Props
               idDocs={idDocs}
               employeeId={employee.employeeId}
               employeeName={employee.displayName}
-              canUpload={canEdit}
+              canUpload={canEdit || (!!employee.userUid && employee.userUid === user.uid)}
               onboarding={onboarding}
             />
           ) : (

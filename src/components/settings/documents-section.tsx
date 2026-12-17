@@ -99,8 +99,9 @@ export function DocumentsSection({ initialDocs }: Props) {
     }
   }
 
-  const requiredTypes = DOCUMENT_TYPES.filter((d) => !d.optional);
-  const optionalTypes = DOCUMENT_TYPES.filter((d) => d.optional);
+  // A paired optional doc (Aadhaar back) is listed right under its main doc.
+  const requiredTypes = DOCUMENT_TYPES.filter((d) => !d.optional || d.pairOf);
+  const optionalTypes = DOCUMENT_TYPES.filter((d) => d.optional && !d.pairOf);
 
   function renderDocRow(key: DocumentType, label: string, hint: string) {
     const uploaded = docs.find((d) => d.docType === key);

@@ -5,22 +5,24 @@ import { useRouter } from 'next/navigation';
 import { FileText, ImageOff, Upload } from 'lucide-react';
 import { uploadEmployeeIdDocumentAction } from '@/app/(app)/directory/actions';
 import { formatDate } from '@/lib/format';
+import { ID_DOC_LABELS, ID_DOC_TYPES, type IdDocType } from '@/lib/documents-config';
 
 export interface IdDocument {
-  docType: 'aadhaar' | 'pan';
+  docType: IdDocType;
   href: string;
   contentType: string;
   fileName: string;
   uploadedAt: string | null;
 }
 
-const LABELS: Record<IdDocument['docType'], string> = { aadhaar: 'Aadhaar card', pan: 'PAN card' };
+const LABELS = ID_DOC_LABELS;
 const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
 
 /**
- * Aadhaar / PAN pictures on an employee's profile and edit page. Files open
- * through the access-checked /api/documents route. HR can upload or replace them;
- * the employee can also upload their own (Settings → Account, or the onboarding link).
+ * Aadhaar (front & back) / PAN pictures on an employee's profile and edit page.
+ * Files open through the access-checked /api/documents route. HR / founders and
+ * the employee themselves can upload or replace them (also from Settings →
+ * Account, or the onboarding link).
  */
 export function IdentityDocuments({
   employeeId,
@@ -33,8 +35,8 @@ export function IdentityDocuments({
   canUpload: boolean;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      {(['aadhaar', 'pan'] as const).map((t) => (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {ID_DOC_TYPES.map((t) => (
         <DocTile
           key={t}
           docType={t}

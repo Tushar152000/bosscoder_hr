@@ -4,7 +4,7 @@ import { getEmployeeById } from '@/lib/firestore/employees';
 import { getDocument } from '@/lib/firestore/documents';
 import { findByToken } from '@/lib/firestore/onboarding';
 import { storagePathOf } from '@/lib/documents/files';
-import { documentOwnerKey } from '@/lib/documents-config';
+import { documentOwnerKey, isIdDocType } from '@/lib/documents-config';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,7 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ token: string; docType: string }> }) {
   const { token, docType } = await params;
-  if (docType !== 'aadhaar' && docType !== 'pan') return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
+  if (!isIdDocType(docType)) return NextResponse.json({ error: 'NOT_FOUND' }, { status: 404 });
 
   const found = await findByToken(token);
   if (!found.ok || found.record.status === 'submitted' || found.record.status === 'verified') {

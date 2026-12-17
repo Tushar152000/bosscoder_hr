@@ -22,11 +22,12 @@ import { PhoneField } from '@/components/forms/phone-field';
 import { formatPhone, toE164 } from '@/lib/phone';
 import { ONBOARDING_STEPS, allErrors, stepErrors, type OnboardingStep } from '@/lib/onboarding/validate';
 import { saveOnboardingAction, submitOnboardingAction, uploadOnboardingDocumentAction } from '@/app/join/actions';
+import { ID_DOC_LABELS, type IdDocType } from '@/lib/documents-config';
 import type { AddressFields } from '@/types/employee';
 import type { OnboardingAnswers } from '@/types/onboarding';
 
 export interface UploadedDoc {
-  docType: 'aadhaar' | 'pan';
+  docType: IdDocType;
   fileName: string;
   contentType: string;
   href: string;
@@ -312,9 +313,9 @@ export function OnboardingWizard({ token, name, designation, workEmail, initial,
             </label>
 
             <p className="mb-1 mt-6 text-[13px] font-medium text-slate-950">Photos of your cards</p>
-            <p className="mb-3 text-[12px] text-slate-800">A clear photo or scan — JPG, PNG or PDF, up to 10 MB. For Aadhaar, include both sides (a PDF is easiest).</p>
+            <p className="mb-3 text-[12px] text-slate-800">A clear photo or scan — JPG, PNG or PDF, up to 10 MB. Add the back of your Aadhaar too — it shows your address.</p>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {(['pan', 'aadhaar'] as const).map((t) => (
+              {(['pan', 'aadhaar', 'aadhaar_back'] as const).map((t) => (
                 <DocUpload
                   key={t}
                   token={token}
@@ -456,7 +457,9 @@ function AddressInputs({
   );
 }
 
-const DOC_LABELS = { pan: 'PAN card', aadhaar: 'Aadhaar card' } as const;
+const DOC_LABELS = ID_DOC_LABELS;
+/** Uploads the form can be submitted without. */
+const OPTIONAL_DOCS: ReadonlySet<IdDocType> = new Set(['aadhaar_back']);
 
 function DocUpload({
   token,
@@ -466,7 +469,7 @@ function DocUpload({
   onUploaded,
 }: {
   token: string;
-  docType: 'pan' | 'aadhaar';
+  docType: IdDocType;
   doc: UploadedDoc | null;
   error: string | null;
   onUploaded: (d: UploadedDoc) => void;
@@ -494,7 +497,11 @@ function DocUpload({
   return (
     <div className={cn('rounded-xl border p-3', error && !doc ? 'border-red-300 bg-red-50/40' : 'border-slate-200/70 bg-[#FAFAF7]')}>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[12px] font-medium text-slate-800">{DOC_LABELS[docType]} <span className="text-red-500">*</span></p>
+        <p className="text-[12px] font-medium text-slate-800">{DOC_LABELS[docType]}{' '}
+          {OPTIONAL_DOCS.has(docType)
+            ? <span className="text-[11px] font-normal text-slate-500">(optional)</span>
+            : <span className="text-red-500">*</span>}
+        </p>
         <input
           ref={inputRef}
           type="file"
@@ -579,7 +586,7 @@ function Review({
         ['PAN', a.pan ?? '—'],
         ['Aadhaar', a.aadhaar ?? '—'],
         ['UAN', a.noUan ? "Doesn't have one" : (a.uan ?? '—')],
-        ['Photos', (['pan', 'aadhaar'] as const).map((t) => `${DOC_LABELS[t]} ${docs.some((d) => d.docType === t) ? '✓' : '✗'}`).join(' · ')],
+        ['Photos', (['pan', 'aadhaar', 'aadhaar_back'] as const).map((t) => `${DOC_LABELS[t]} ${docs.some((d) => d.docType === t) ? '✓' : OPTIONAL_DOCS.has(t) ? '—' : '✗'}`).join(' · ')],
       ],
     },
     {

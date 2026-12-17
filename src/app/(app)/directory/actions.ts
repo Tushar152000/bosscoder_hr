@@ -21,7 +21,7 @@ import type { EmployeeInput } from '@/types/employee';
 import { isValidMobile } from '@/lib/phone';
 import { recountCyclesForSubject } from '@/lib/firestore/review-submissions';
 import { saveDocument } from '@/lib/documents/files';
-import { documentOwnerKey } from '@/lib/documents-config';
+import { documentOwnerKey, isIdDocType } from '@/lib/documents-config';
 import { deleteOnboarding } from '@/lib/firestore/onboarding';
 import { removeEmployeeFromSheet, syncEmployeeToSheet } from '@/lib/sheets/employee-sheet';
 
@@ -274,25 +274,24 @@ export async function deleteAndRedirect(employeeId: string): Promise<void> {
   if (res.ok) redirect('/directory');
 }
 
-/** ID documents HR can upload for an employee (they can also upload their own). */
-const HR_UPLOADABLE_DOCS = ['aadhaar', 'pan'] as const;
-
 /**
- * Upload or replace an employee's Aadhaar / PAN picture. Stored against their
- * portal login, or held for them until their first sign-in.
+ * Upload or replace an employee's Aadhaar (front / back) or PAN picture — by HR /
+ * founders, or by the employee on their own profile. Stored against their portal
+ * login, or held for them until their first sign-in.
  */
 export async function uploadEmployeeIdDocumentAction(
   formData: FormData,
 ): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   const user = await requireUser();
-  if (!canEditEmployees(user)) return { ok: false, error: 'Forbidden' };
 
   const employeeId = String(formData.get('employeeId') ?? '');
-  const docType = String(formData.get('docType') ?? '') as (typeof HR_UPLOADABLE_DOCS)[number];
-  if (!HR_UPLOADABLE_DOCS.includes(docType)) return { ok: false, error: 'Invalid document type' };
+  const docType = String(formData.get('docType') ?? '');
+  if (!isIdDocType(docType)) return { ok: false, error: 'Invalid document type' };
 
   const employee = await getEmployeeById(employeeId);
   if (!employee) return { ok: false, error: 'Employee not found' };
+  const own = !!employee.userUid && employee.userUid === user.uid;
+  if (!own && !canEditEmployees(user)) return { ok: false, error: 'Forbidden' };
   if (!(await canViewSensitiveFor(user, employee))) return { ok: false, error: 'Forbidden' };
 
   try {
