@@ -8,6 +8,15 @@ import { OrgTreeClient, type TreeNodeData } from '@/components/directory/org-tre
 
 export const metadata = { title: 'Org tree' };
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Stored birthday "MM-DD" → "2 Jun". Anything else → "". */
+function formatBirthday(mmdd: string | undefined): string {
+  const m = /^(\d{2})-(\d{2})$/.exec(mmdd ?? '');
+  const month = m ? MONTHS[Number(m[1]) - 1] : undefined;
+  return m && month ? `${Number(m[2])} ${month}` : '';
+}
+
 export default async function OrgTreePage() {
   await requireUser();
   const employees = await getAllEmployeesForTree();
@@ -73,6 +82,8 @@ export default async function OrgTreePage() {
       totalDownstreamCount: downstream(e.employeeId),
       joinedAt: formatDate(e.joiningDate),
       email: e.email,
+      employeeCode: e.employeeCode || e.employeeId,
+      birthday: formatBirthday(e.dateOfBirth),
     };
   });
 

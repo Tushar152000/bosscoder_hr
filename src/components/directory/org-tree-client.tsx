@@ -38,6 +38,10 @@ export interface TreeNodeData {
   totalDownstreamCount: number;
   joinedAt: string;
   email: string;
+  /** Payroll (Razorpay) employee ID, e.g. "E1122"; falls back to the dashboard ID. */
+  employeeCode: string;
+  /** Birthday as "2 Jun" (no year is stored), or "" when not set. */
+  birthday: string;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1294,13 +1298,14 @@ export function OrgTreeClient({ nodes }: { nodes: TreeNodeData[] }) {
 
   function exportCsv() {
     const rows = [
-      ['Employee ID', 'Name', 'Designation', 'Department', 'Manager', 'Direct Reports', 'Total Downstream', 'Joined'],
+      ['Employee ID', 'Name', 'Designation', 'Department', 'Manager', 'Direct Reports', 'Total Downstream', 'Joined', 'Date of Birth'],
       ...nodes.map(n => [
-        n.id, n.name, n.designation, n.department,
+        n.employeeCode, n.name, n.designation, n.department,
         n.managerId ? (model.byId.get(n.managerId)?.name ?? n.managerId) : '',
         String(n.directReportsCount),
         String(n.totalDownstreamCount),
         n.joinedAt,
+        n.birthday,
       ]),
     ];
     const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
