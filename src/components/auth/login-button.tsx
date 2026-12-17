@@ -62,7 +62,12 @@ export function LoginButton() {
         body: JSON.stringify({ idToken }),
       });
       const j1 = await res1.json().catch(() => ({}));
-      if (!res1.ok) throw new Error(j1.error || 'Sign-in rejected');
+      if (!res1.ok) {
+        // Refused (e.g. not set up by HR yet): forget the Google sign-in so the
+        // page doesn't keep retrying it on every visit.
+        await signOut(auth).catch(() => {});
+        throw new Error(j1.error || 'Sign-in rejected');
+      }
 
       // Only when the server had to update this user's roles: refresh the token so
       // the new claims are embedded, and swap in a cookie minted from it.

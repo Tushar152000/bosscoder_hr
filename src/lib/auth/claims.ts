@@ -1,9 +1,7 @@
 import 'server-only';
-import { adminAuth, adminDb, FieldValue, Timestamp } from '@/lib/firebase/admin';
+import { adminAuth, adminDb, FieldValue } from '@/lib/firebase/admin';
 import { HR } from '@/lib/firebase/collections';
 import { adoptPendingDocuments } from '@/lib/documents/files';
-import { syncEmployeeToSheet } from '@/lib/sheets/employee-sheet';
-import { setNewEmployee } from '@/lib/firestore/employees';
 import {
   defaultPermissionsForRoles,
   founderEmails,
@@ -147,15 +145,6 @@ export function claimsMatch(
  *
  * Returns the linked employeeId if one was found.
  */
-function buildSearchTokens(displayName: string, email: string): string[] {
-  const blob = `${displayName} ${email}`.toLowerCase();
-  const words = blob.split(/[\s,@.]+/).filter(Boolean);
-  const tokens = new Set<string>();
-  for (const w of words) {
-    for (let i = 1; i <= Math.min(w.length, 20); i++) tokens.add(w.slice(0, i));
-  }
-  return [...tokens];
-}
 
 async function linkEmployeeAndBackfillSubmissions(args: {
   uid: string;
@@ -171,62 +160,9 @@ async function linkEmployeeAndBackfillSubmissions(args: {
     .limit(1)
     .get();
 
-  if (empSnap.empty) {
-    // Auto-provision a stub employee so the person appears in the directory.
-    // HR can fill in designation, department, etc. afterwards.
-    const ref = adminDb.collection(HR.employees).doc();
-    const name = displayName ?? email.split('@')[0];
-    const tokens = buildSearchTokens(name, email);
-    const joiningDate = Timestamp.now();
-    const stub = {
-      employeeId: ref.id,
-      userUid: uid,
-      displayName: name,
-      email,
-      personalEmail: null,
-      phone: null,
-      designation: '',
-      department: '',
-      managedDepartments: [],
-      teamId: null,
-      managerId: null,
-      joiningDate,
-      employmentType: 'full-time',
-      status: 'active',
-      exitDate: null,
-      active: true,
-      searchTokens: tokens,
-      compensation: { ctc: null, salary: null, bonus: null },
-      bank: { accountNumber: null, ifsc: null, beneficiaryName: null },
-      identity: { pan: null, aadhaar: null },
-      address: { line1: null, line2: null, city: null, state: null, pincode: null },
-      dob: null,
-      emergencyContact: { name: null, phone: null },
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-      createdBy: 'system',
-      updatedBy: 'system',
-    };
-    const employeeCode = await setNewEmployee(ref, stub);
-    await syncEmployeeToSheet({
-      employeeId: ref.id,
-      employeeCode,
-      joiningDate: joiningDate.toDate(),
-      company: null,
-      charter: null,
-      payrollCompany: null,
-      email,
-      displayName: name,
-      phone: null,
-      designation: '',
-      department: '',
-    });
-    await adminDb.collection(HR.users).doc(uid).update({
-      employeeId: ref.id,
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-    return ref.id;
-  }
+  // No record: nothing is created — sign-in is refused before this point
+  // (checkSignInAllowed). HR adds people first.
+  if (empSnap.empty) return null;
 
   const empDoc = empSnap.docs[0];
   const emp = empDoc.data() as { employeeId: string; userUid: string | null };

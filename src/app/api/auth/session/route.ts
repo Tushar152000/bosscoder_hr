@@ -5,12 +5,14 @@ import { isEmailAllowed } from '@/lib/auth/roles';
 import { SESSION_COOKIE, SESSION_MAX_AGE_MS } from '@/lib/auth/cookie';
 import { createSessionCookie } from '@/lib/auth/session';
 import { writeAuditLog } from '@/lib/audit';
+import { checkSignInAllowed } from '@/lib/auth/sign-in-gate';
 
 export const runtime = 'nodejs';
 
 /**
  * Exchanges a Firebase ID token for a session cookie.
  *
+ * Refused (403) unless HR has set the person up — see checkSignInAllowed.
  * Normal call: provisions/links the user, syncs custom claims, sets the cookie and
  * returns `needsRefresh` — true only when the claims had to change, in which case the
  * client refreshes its ID token and calls again with `phase: 'finalize'` so the cookie
@@ -47,6 +49,14 @@ export async function POST(req: NextRequest) {
       { error: 'Email domain not permitted for this portal' },
       { status: 403 }
     );
+  }
+
+  // Only people HR has set up may sign in (checked on both phases, so the
+  // finalize call can't be used to skip it).
+  const blocked = await checkSignInAllowed(decoded.email);
+  if (blocked) {
+    console.warn('[auth] sign-in refused:', blocked.code, decoded.email);
+    return NextResponse.json({ error: blocked.error, code: blocked.code }, { status: 403 });
   }
 
   // Finalize: the refreshed token already carries the claims written by the first
