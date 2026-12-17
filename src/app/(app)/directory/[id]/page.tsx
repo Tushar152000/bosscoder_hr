@@ -56,6 +56,7 @@ export default async function EmployeeDetailPage({ params, searchParams }: Props
   }
 
   const canEdit = canEditEmployees(user);
+  const isMe = !!employee.userUid && employee.userUid === user.uid;
   const [manager, directReports, hrUser, allHrUsers, idDocs, onboarding] = await Promise.all([
     employee.managerId ? getEmployeeById(employee.managerId) : Promise.resolve(null),
     listEmployees({ managerId: employee.employeeId, status: 'any', limit: 200 }),
@@ -111,8 +112,28 @@ export default async function EmployeeDetailPage({ params, searchParams }: Props
                 </p>
               </div>
             </div>
+            {isMe && !canEdit && (
+              <div className="flex flex-wrap items-center gap-2 pb-1">
+                <Link
+                  href="/profile/edit"
+                  className="flex items-center gap-1.5 rounded-lg bg-[#0C447C] px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-[#0a3a6b]"
+                >
+                  <Pencil size={12} />
+                  Edit my details
+                </Link>
+              </div>
+            )}
             {canEdit && (
               <div className="flex flex-wrap items-center gap-2 pb-1">
+                {isMe && (
+                  <Link
+                    href="/profile/edit"
+                    className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-700 transition hover:bg-slate-50"
+                  >
+                    <Pencil size={12} />
+                    Edit my details
+                  </Link>
+                )}
                 <Link
                   href={`/directory/${employee.employeeId}/edit`}
                   className="flex items-center gap-1.5 rounded-lg bg-[#0C447C] px-3 py-1.5 text-[12px] font-semibold text-white transition hover:bg-[#0a3a6b]"
@@ -199,7 +220,7 @@ export default async function EmployeeDetailPage({ params, searchParams }: Props
               idDocs={idDocs}
               employeeId={employee.employeeId}
               employeeName={employee.displayName}
-              canUpload={canEdit || (!!employee.userUid && employee.userUid === user.uid)}
+              canUpload={canEdit || isMe}
               onboarding={onboarding}
             />
           ) : (

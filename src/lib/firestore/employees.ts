@@ -215,8 +215,9 @@ function inputToStored(
             : {}),
         }
       : {}),
-    ...(input.dateOfBirth != null
-      ? { dateOfBirth: input.dateOfBirth }
+    // A full date of birth also sets the birthday (MM-DD) so the two never disagree.
+    ...(((meta.isCreate || meta.includeSensitive) && birthdayOf(input.dob)) || input.dateOfBirth != null
+      ? { dateOfBirth: ((meta.isCreate || meta.includeSensitive) && birthdayOf(input.dob)) || input.dateOfBirth! }
       : meta.isCreate ? {} : { dateOfBirth: FieldValue.delete() as unknown as string }),
     updatedAt: FieldValue.serverTimestamp(),
     updatedBy: meta.updatedBy,
@@ -407,6 +408,46 @@ export async function applyOnboardingAnswers(employeeId: string, a: OnboardingAn
     ),
     updatedAt: FieldValue.serverTimestamp(),
     updatedBy: 'onboarding-link',
+  });
+}
+
+/** What an employee may change about themselves from My profile (plaintext). */
+export interface OwnDetailsInput {
+  personalEmail: string | null;
+  identity: { pan: string | null; aadhaar: string | null };
+  uan: string | null;
+  address: AddressFields;
+  permanentAddress: AddressFields;
+  family: FamilyFields;
+  emergencyContact: { name: string | null; phone: string | null; relation: string | null };
+  /** YYYY-MM-DD */
+  dob: string | null;
+  previousEmployment: PreviousEmploymentFields;
+}
+
+/** Save the employee's own personal details (encrypted at rest, like HR's edits). */
+export async function updateOwnDetails(employeeId: string, d: OwnDetailsInput, actorUid: string): Promise<void> {
+  await adminDb.collection(COL).doc(employeeId).update({
+    personalEmail: d.personalEmail,
+    identity: {
+      pan: encryptOptional(d.identity.pan),
+      aadhaar: encryptOptional(d.identity.aadhaar),
+    },
+    uan: encryptOptional(d.uan),
+    address: encryptAddress(d.address),
+    permanentAddress: encryptAddress(d.permanentAddress),
+    family: encryptFamily(d.family),
+    emergencyContact: {
+      name: encryptOptional(d.emergencyContact.name),
+      phone: encryptOptional(d.emergencyContact.phone),
+      relation: encryptOptional(d.emergencyContact.relation),
+    },
+    dob: encryptOptional(d.dob),
+    // Keep the birthday shown on the home page in step with the full date.
+    ...(birthdayOf(d.dob) ? { dateOfBirth: birthdayOf(d.dob) } : {}),
+    previousEmployment: encryptPreviousEmployment(d.previousEmployment),
+    updatedAt: FieldValue.serverTimestamp(),
+    updatedBy: actorUid,
   });
 }
 

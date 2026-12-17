@@ -27,10 +27,10 @@ export function DobMissingBanner({ hasDob }: Props) {
           include you in team birthday shoutouts.
         </p>
         <Link
-          href="/settings/account#dob"
+          href="/profile/edit#identity"
           className="mt-2.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-amber-800 hover:text-amber-950 transition-colors group"
         >
-          Add my birthday in Settings
+          Add my date of birth
           <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
         </Link>
       </div>

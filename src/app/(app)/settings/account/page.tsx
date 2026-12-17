@@ -3,13 +3,12 @@ import { isPrivileged, type Permission } from '@/lib/auth/roles';
 import { displayPhotoURL, getHrUser } from '@/lib/firestore/users';
 import { getDocumentsForUser } from '@/lib/firestore/documents';
 import { getEmployeeByUserUid } from '@/lib/firestore/employees';
-import { KeyRound, ShieldCheck, UserCircle2, UserRound, type LucideIcon } from 'lucide-react';
+import { KeyRound, Pencil, ShieldCheck, UserCircle2, UserRound, type LucideIcon } from 'lucide-react';
 import { CopyButton } from '@/components/ui/copy-button';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { AvatarUploader } from '@/components/settings/avatar-uploader';
 import { DocumentsSection } from '@/components/settings/documents-section';
-import { DobSection } from '@/components/settings/dob-section';
-import { PhoneSection } from '@/components/settings/phone-section';
+import Link from 'next/link';
 import type { DocumentRecord } from '@/components/settings/documents-section';
 
 export const metadata = { title: 'Account · Settings' };
@@ -109,9 +108,20 @@ export default async function AccountPage() {
 
       <DocumentsSection initialDocs={initialDocs} />
 
-      {me && <PhoneSection phone={me.phone} />}
-
-      {me && <DobSection dateOfBirth={me.dateOfBirth ?? null} />}
+      {me && (
+        <SectionCard icon={UserRound} tone="blue" title="Personal details" subtitle="Phone, date of birth, ID numbers, address, family and emergency contact">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-[13px] text-slate-600">These now live on your profile, so everything about you is in one place.</p>
+            <Link
+              href="/profile/edit"
+              className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg bg-[#0C447C] px-3.5 py-2 text-[12px] font-semibold text-white transition hover:bg-[#0a3a6b] sm:self-auto"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit on My profile
+            </Link>
+          </div>
+        </SectionCard>
+      )}
 
       <SectionCard icon={ShieldCheck} tone="violet" title="Roles" subtitle="Assigned by HR or founders — contact them to request changes">
         <div>

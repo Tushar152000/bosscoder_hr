@@ -12,6 +12,7 @@ import { appBaseUrl } from '@/lib/app-url';
  *                               users:read, users:read.email (+ channels:read, groups:read to show channel names).
  *   SLACK_CELEBRATIONS_CHANNEL_ID       Channel ID for birthday / anniversary posts (e.g. #general).
  *   SLACK_CELEBRATIONS_TEST_CHANNEL_ID  Channel ID to try a post first (e.g. #hr-dashboard).
+ *   SLACK_HR_QUERY_CHANNEL_ID   Channel new "Ask HR" queries are posted to. Unset ⇒ SLACK_LEAVE_CHANNEL_ID.
  *   SLACK_LEAVE_CHANNEL_ID      Channel ID that leave requests / approvals / rejections are posted to
  *                               (#hr-dashboard). Unset ⇒ leave updates are not posted.
  *
@@ -118,6 +119,52 @@ export async function postFeedbackToSlack(entry: {
     if (!res.ok) console.error('[slack] feedback post failed', res.status, await res.text().catch(() => ''));
   } catch (err) {
     console.error('[slack] feedback post error', err);
+  }
+}
+
+/**
+ * Post a new "Ask HR" query to the HR channel, in the same card style. An
+ * anonymous query never carries the sender's name or email. Channel:
+ * SLACK_HR_QUERY_CHANNEL_ID, else the HR channel used for leave updates.
+ * Never throws — the query is already saved.
+ */
+export async function postHrQueryToSlack(entry: {
+  category: string;
+  message: string;
+  anonymous: boolean;
+  name: string | null;
+  email: string | null;
+  department: string | null;
+}): Promise<void> {
+  const channel = (process.env.SLACK_HR_QUERY_CHANNEL_ID || process.env.SLACK_LEAVE_CHANNEL_ID)?.trim();
+  if (!channel || !botToken()) return;
+
+  try {
+    const fields = [
+      { type: 'mrkdwn', text: `*From*\n${entry.anonymous ? '_Anonymous_' : `*${esc(entry.name ?? 'Someone')}*`}` },
+      { type: 'mrkdwn', text: `*Topic*\n${esc(entry.category)}` },
+      ...(!entry.anonymous && entry.email ? [{ type: 'mrkdwn', text: `*Email*\n${esc(entry.email)}` }] : []),
+      ...(!entry.anonymous && entry.department ? [{ type: 'mrkdwn', text: `*Department*\n${esc(entry.department)}` }] : []),
+    ];
+    const blocks = [
+      { type: 'section', text: { type: 'mrkdwn', text: ':raising_hand:  *New query for HR*' } },
+      { type: 'section', fields },
+      // Quote the message; Slack caps a text block at 3000 chars.
+      { type: 'section', text: { type: 'mrkdwn', text: `*Message*\n${(esc(entry.message.trim()) || '—').slice(0, 2800).replace(/^/gm, '>')}` } },
+      {
+        type: 'context',
+        elements: [{ type: 'mrkdwn', text: `Bosscoder HR portal  ·  <${appBaseUrl()}/hr-feedback/inbox|Reply in the HR inbox →>` }],
+      },
+    ];
+    const res = await slackApi('chat.postMessage', {
+      channel,
+      text: entry.anonymous ? `New anonymous query for HR · ${entry.category}` : `New query for HR from ${entry.name ?? 'someone'} · ${entry.category}`,
+      attachments: JSON.stringify([{ color: '#7C3AED', blocks }]),
+      unfurl_links: 'false',
+    });
+    if (!res.ok) console.error('[slack] HR query post failed:', explain(res.error));
+  } catch (err) {
+    console.error('[slack] HR query post error', err);
   }
 }
 

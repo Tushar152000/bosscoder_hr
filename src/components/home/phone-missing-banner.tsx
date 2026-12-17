@@ -21,7 +21,7 @@ export function PhoneMissingBanner({ hasWrongNumber }: { hasWrongNumber: boolean
         </div>
       </div>
       <Link
-        href="/settings/account#phone"
+        href="/profile/edit#phone"
         className="group inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-lg bg-[#0C447C] px-3.5 py-2 text-[12px] font-semibold text-white transition hover:bg-[#0a3a6b] sm:self-auto"
       >
         {hasWrongNumber ? 'Update number' : 'Add number'}

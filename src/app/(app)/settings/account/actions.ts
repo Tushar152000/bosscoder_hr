@@ -178,6 +178,8 @@ export async function updateMyPhoneAction(
   });
 
   revalidatePath('/settings/account');
+  revalidatePath('/profile/edit');
+  revalidatePath(`/directory/${ref.id}`);
   revalidatePath('/');
   return { ok: true };
 }

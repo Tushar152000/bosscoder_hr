@@ -9,6 +9,7 @@ import { listHrUsers } from '@/lib/firestore/users';
 import { writeNotificationsForReviewers } from '@/lib/firestore/notifications';
 import { addHrFeedback, getHrFeedback, updateHrFeedback } from '@/lib/firestore/hr-feedback';
 import { canManageHrFeedback } from '@/lib/hr-feedback/access';
+import { postHrQueryToSlack } from '@/lib/slack';
 import {
   CATEGORY_LABEL,
   HR_FEEDBACK_CATEGORIES,
@@ -66,6 +67,16 @@ export async function submitHrFeedbackAction(input: z.input<typeof submitSchema>
   } catch (err) {
     console.error('[hr-feedback] notify HR failed', err);
   }
+
+  // And post it to the HR Slack channel (anonymous ones without any name).
+  await postHrQueryToSlack({
+    category: CATEGORY_LABEL[category],
+    message,
+    anonymous,
+    name: anonymous ? null : (user.displayName ?? me?.displayName ?? user.email),
+    email: anonymous ? null : user.email,
+    department: anonymous ? null : (me?.department ?? null),
+  });
 
   revalidatePath('/hr-feedback');
   revalidatePath('/hr-feedback/inbox');
