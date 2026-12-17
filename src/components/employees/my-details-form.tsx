@@ -155,6 +155,36 @@ export function MyDetailsForm({ employeeId, initial }: { employeeId: string; ini
       </Card>
 
       <Card icon={PhoneCall} title="Emergency contact">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <span className="text-[12px] text-slate-600">Same as above?</span>
+          {([
+            ['Father', d.family.fatherName, d.family.fatherPhone],
+            ['Mother', d.family.motherName, d.family.motherPhone],
+          ] as const).map(([relation, name, mobile]) => {
+            const active =
+              !!name &&
+              d.emergencyContact.name === name &&
+              d.emergencyContact.phone === mobile &&
+              d.emergencyContact.relation === relation;
+            return (
+              <button
+                key={relation}
+                type="button"
+                disabled={!name && !mobile}
+                title={!name && !mobile ? `Fill in your ${relation.toLowerCase()}'s details above first` : undefined}
+                onClick={() => patch({ emergencyContact: { name: name ?? null, phone: mobile ?? null, relation } })}
+                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-[12px] font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                  active
+                    ? 'border-[#0C447C] bg-[#E6F1FB] text-[#0C447C]'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {active && <Check className="h-3 w-3" />}
+                Use {relation.toLowerCase()}
+              </button>
+            );
+          })}
+        </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field label="Name">
             <input className={INPUT_CLASS} value={d.emergencyContact.name ?? ''} onChange={(e) => patch({ emergencyContact: { ...d.emergencyContact, name: e.target.value } })} />
