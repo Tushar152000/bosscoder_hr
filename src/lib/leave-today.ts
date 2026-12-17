@@ -28,6 +28,20 @@ export async function alreadyPostedToday(): Promise<boolean> {
   return (await adminDb.collection(HR.settings).doc(DIGEST_DOC).get()).get('date') === istToday();
 }
 
+/**
+ * Atomically claim today's post: true for exactly one caller per day, so several
+ * scheduled attempts arriving together can't post the cards twice.
+ */
+export async function claimToday(): Promise<boolean> {
+  const ref = adminDb.collection(HR.settings).doc(DIGEST_DOC);
+  const today = istToday();
+  return adminDb.runTransaction(async (tx) => {
+    if ((await tx.get(ref)).get('date') === today) return false;
+    tx.set(ref, { date: today, postedAt: new Date() }, { merge: true });
+    return true;
+  });
+}
+
 /** Post the cards; marks today as done first (when they're today's) so a retry can't post twice. */
 export async function postAwayCards(cards: AwayTodayCard[]): Promise<number> {
   if (cards.some((c) => c.isToday)) {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { appBaseUrl } from '@/lib/app-url';
-import { alreadyPostedToday, awayCards, isDayOff, istToday, postAwayCards } from '@/lib/leave-today';
+import { alreadyPostedToday, awayCards, claimToday, isDayOff, istToday, postAwayCards } from '@/lib/leave-today';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -36,6 +36,8 @@ export async function POST(req: NextRequest) {
   const cards = await awayCards(today);
   if (dryRun) return NextResponse.json({ ok: true, today, cards });
   if (!cards.length) return NextResponse.json({ ok: true, skipped: 'nobody away', today });
+  // Several scheduled attempts run each morning — only the first one posts.
+  if (!force && !(await claimToday())) return NextResponse.json({ ok: true, skipped: 'already posted', today });
 
   const posted = await postAwayCards(cards);
   return NextResponse.json({ ok: posted === cards.length, today, cards: cards.length, posted });
