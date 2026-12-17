@@ -2,7 +2,6 @@ import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth/guard';
 import { getEmployeeByUserUid, getEmployeeFull } from '@/lib/firestore/employees';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
-import { PhoneSection } from '@/components/settings/phone-section';
 import { MyDetailsForm } from '@/components/employees/my-details-form';
 import type { AddressFields } from '@/types/employee';
 
@@ -33,11 +32,10 @@ export default async function EditMyDetailsPage() {
         </p>
       </div>
 
-      <PhoneSection phone={me.phone} />
-
       <MyDetailsForm
         employeeId={me.employeeId}
         initial={{
+          phone: me.phone,
           personalEmail: full.personalEmail,
           identity: full.identity,
           uan: full.uan,

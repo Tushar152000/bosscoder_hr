@@ -6,6 +6,7 @@ import { getEmployeeByUserUid, updateOwnDetails, type OwnDetailsInput } from '@/
 import { AADHAAR_RE, PAN_RE, UAN_RE } from '@/lib/onboarding/validate';
 import { isValidMobile, toE164 } from '@/lib/phone';
 import { writeAuditLog } from '@/lib/audit';
+import { syncEmployeeToSheet } from '@/lib/sheets/employee-sheet';
 import type { AddressFields } from '@/types/employee';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -31,6 +32,7 @@ export async function updateMyDetailsAction(
 
   const address = addr(input.address);
   const d: OwnDetailsInput = {
+    phone: t(input.phone),
     personalEmail: t(input.personalEmail)?.toLowerCase() ?? null,
     identity: {
       pan: t(input.identity.pan)?.toUpperCase() ?? null,
@@ -60,6 +62,7 @@ export async function updateMyDetailsAction(
   };
 
   const errors: Record<string, string> = {};
+  if (d.phone && !isValidMobile(d.phone)) errors.phone = 'Enter a valid mobile number';
   if (d.personalEmail && !EMAIL_RE.test(d.personalEmail)) errors.personalEmail = 'Enter a valid email';
   if (d.identity.pan && !PAN_RE.test(d.identity.pan)) errors.pan = 'PAN looks like ABCDE1234F';
   if (d.identity.aadhaar && !AADHAAR_RE.test(d.identity.aadhaar)) errors.aadhaar = 'Aadhaar is 12 digits';
@@ -83,12 +86,15 @@ export async function updateMyDetailsAction(
   }
   if (Object.keys(errors).length) return { ok: false, errors };
 
+  d.phone = phone(d.phone);
   d.family.fatherPhone = phone(d.family.fatherPhone);
   d.family.motherPhone = phone(d.family.motherPhone);
   d.emergencyContact.phone = phone(d.emergencyContact.phone);
   d.previousEmployment.managerPhone = phone(d.previousEmployment.managerPhone);
 
   await updateOwnDetails(me.employeeId, d, user.uid);
+  // Phone is a column in the founders' sheet — keep it in step.
+  if (d.phone && d.phone !== me.phone) await syncEmployeeToSheet({ ...me, phone: d.phone });
   await writeAuditLog({
     actorUid: user.uid,
     actorEmail: user.email,

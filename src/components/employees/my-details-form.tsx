@@ -3,13 +3,15 @@
 import { useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, History, IdCard, Loader2, MapPin, PhoneCall, Users } from 'lucide-react';
+import { Check, History, IdCard, Loader2, MapPin, PhoneCall, Smartphone, Users } from 'lucide-react';
 import { Field, INPUT_CLASS } from '@/components/forms/field';
 import { PhoneField } from '@/components/forms/phone-field';
 import { updateMyDetailsAction } from '@/app/(app)/profile/actions';
 import type { AddressFields, FamilyFields, PreviousEmploymentFields } from '@/types/employee';
 
 export interface MyDetails {
+  /** E.164, or null when not on record. */
+  phone: string | null;
   personalEmail: string | null;
   identity: { pan: string | null; aadhaar: string | null };
   uan: string | null;
@@ -50,6 +52,23 @@ export function MyDetailsForm({ employeeId, initial }: { employeeId: string; ini
 
   return (
     <form onSubmit={save} className="space-y-5">
+      <Card id="phone" icon={Smartphone} title="Contact">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Mobile number" error={err('phone')} helpText="HR uses it to reach you and for payroll">
+            <PhoneField value={d.phone ?? ''} onChange={(v) => patch({ phone: v || null })} />
+          </Field>
+          <Field label="Personal email" optional error={err('personalEmail')}>
+            <input
+              type="email"
+              className={INPUT_CLASS}
+              placeholder="you@gmail.com"
+              value={d.personalEmail ?? ''}
+              onChange={(e) => patch({ personalEmail: e.target.value })}
+            />
+          </Field>
+        </div>
+      </Card>
+
       <Card id="identity" icon={IdCard} title="Identity">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field label="PAN" error={err('pan')}>
@@ -88,15 +107,6 @@ export function MyDetailsForm({ employeeId, initial }: { employeeId: string; ini
               max={new Date().toISOString().slice(0, 10)}
               value={d.dob ?? ''}
               onChange={(e) => patch({ dob: e.target.value || null })}
-            />
-          </Field>
-          <Field label="Personal email" optional className="sm:col-span-2" error={err('personalEmail')}>
-            <input
-              type="email"
-              className={INPUT_CLASS}
-              placeholder="you@gmail.com"
-              value={d.personalEmail ?? ''}
-              onChange={(e) => patch({ personalEmail: e.target.value })}
             />
           </Field>
         </div>

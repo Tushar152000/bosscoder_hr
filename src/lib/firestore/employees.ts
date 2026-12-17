@@ -413,6 +413,8 @@ export async function applyOnboardingAnswers(employeeId: string, a: OnboardingAn
 
 /** What an employee may change about themselves from My profile (plaintext). */
 export interface OwnDetailsInput {
+  /** E.164. Null = leave the stored number as it is. */
+  phone: string | null;
   personalEmail: string | null;
   identity: { pan: string | null; aadhaar: string | null };
   uan: string | null;
@@ -428,6 +430,7 @@ export interface OwnDetailsInput {
 /** Save the employee's own personal details (encrypted at rest, like HR's edits). */
 export async function updateOwnDetails(employeeId: string, d: OwnDetailsInput, actorUid: string): Promise<void> {
   await adminDb.collection(COL).doc(employeeId).update({
+    ...(d.phone ? { phone: d.phone } : {}),
     personalEmail: d.personalEmail,
     identity: {
       pan: encryptOptional(d.identity.pan),
