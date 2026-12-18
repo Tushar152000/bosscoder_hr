@@ -25,6 +25,8 @@ export const HR = {
   hrFeedback: 'hr_feedback_to_hr',
   /** New-joiner onboarding forms — one per employee, doc id = employeeId. */
   onboarding: 'hr_onboarding',
+  /** Payroll vault — ciphertext only; keys live in HR's browsers (see docs/payroll-vault.md). */
+  payrollVaults: 'hr_payroll_vaults',
 } as const;
 
 export type HrCollection = (typeof HR)[keyof typeof HR];

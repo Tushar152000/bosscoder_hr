@@ -21,5 +21,6 @@ service cloud.firestore {
     match /hr_offer_templates/{doc=**}  { allow read, write: if false; }
     match /hr_notifications/{doc=**}    { allow read, write: if false; }
     match /hr_audit_logs/{doc=**}       { allow read, write: if false; }
+    match /hr_payroll_vaults/{doc=**}   { allow read, write: if false; }
   }
 }

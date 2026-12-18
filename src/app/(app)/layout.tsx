@@ -9,6 +9,7 @@ import { TopNavbar } from '@/components/layout/top-navbar';
 import { canViewFeedback } from '@/lib/feedback/access';
 import { canManageHrFeedback } from '@/lib/hr-feedback/access';
 import { countNewHrFeedback } from '@/lib/firestore/hr-feedback';
+import { canUsePayroll } from '@/lib/payroll/config';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -38,6 +39,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           employeeId: me?.employeeId ?? null,
           canViewFeedback: canViewFeedback(user),
           hrInboxNew,
+          canViewPayroll: canUsePayroll(user),
         }}
         notifications={notifications}
       />

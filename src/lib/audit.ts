@@ -31,7 +31,17 @@ export type AuditAction =
   | 'onboarding.save'
   | 'onboarding.submit'
   | 'onboarding.verify'
-  | 'onboarding.request_changes';
+  | 'onboarding.request_changes'
+  | 'payroll.vault_create'
+  | 'payroll.unlock'
+  | 'payroll.member_request'
+  | 'payroll.member_approve'
+  | 'payroll.member_remove'
+  | 'payroll.member_recover'
+  | 'payroll.recovery_rotate'
+  | 'payroll.upload'
+  | 'payroll.view'
+  | 'payroll.delete';
 
 export interface AuditEntry {
   actorUid: string;
