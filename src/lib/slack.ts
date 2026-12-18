@@ -13,6 +13,7 @@ import { appBaseUrl } from '@/lib/app-url';
  *   SLACK_CELEBRATIONS_CHANNEL_ID       Channel ID for birthday / anniversary posts (e.g. #general).
  *   SLACK_CELEBRATIONS_TEST_CHANNEL_ID  Channel ID to try a post first (e.g. #hr-dashboard).
  *   SLACK_HR_QUERY_CHANNEL_ID   Channel new "Ask HR" queries are posted to. Unset ⇒ SLACK_LEAVE_CHANNEL_ID.
+ *   SLACK_ONBOARDING_CHANNEL_ID Channel for "onboarding form submitted / verified". Unset ⇒ SLACK_LEAVE_CHANNEL_ID.
  *   SLACK_LEAVE_CHANNEL_ID      Channel ID that leave requests / approvals / rejections are posted to
  *                               (#hr-dashboard). Unset ⇒ leave updates are not posted.
  *
@@ -165,6 +166,65 @@ export async function postHrQueryToSlack(entry: {
     if (!res.ok) console.error('[slack] HR query post failed:', explain(res.error));
   } catch (err) {
     console.error('[slack] HR query post error', err);
+  }
+}
+
+/**
+ * A new joiner's onboarding form moved on: they submitted it (HR should review), or HR
+ * verified it (they can sign in now). Posted to SLACK_ONBOARDING_CHANNEL_ID, else the
+ * HR channel used for leave updates. Never includes any of the joiner's personal details.
+ */
+export async function postOnboardingToSlack(entry: {
+  event: 'submitted' | 'verified';
+  employeeId: string;
+  name: string;
+  designation: string | null;
+  department: string | null;
+  joiningDate: Date | null;
+  verifiedBy?: string | null;
+}): Promise<void> {
+  const channel = (process.env.SLACK_ONBOARDING_CHANNEL_ID || process.env.SLACK_LEAVE_CHANNEL_ID)?.trim();
+  if (!channel || !botToken()) return;
+
+  try {
+    const submitted = entry.event === 'submitted';
+    const role = [entry.designation, entry.department].filter(Boolean).join(' · ');
+    const joining = entry.joiningDate && entry.joiningDate.getTime() > 0
+      ? entry.joiningDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+      : null;
+    const href = `${appBaseUrl()}/directory/${entry.employeeId}`;
+    const headline = submitted
+      ? `:clipboard:  *${esc(entry.name)}* submitted their onboarding form`
+      : `:white_check_mark:  *${esc(entry.name)}* is verified — they can sign in to the HR portal now`;
+    const fields = [
+      ...(role ? [{ type: 'mrkdwn', text: `*Role*\n${esc(role)}` }] : []),
+      ...(joining ? [{ type: 'mrkdwn', text: `*Joining*\n${joining}` }] : []),
+      ...(!submitted && entry.verifiedBy ? [{ type: 'mrkdwn', text: `*Verified by*\n${esc(entry.verifiedBy)}` }] : []),
+    ];
+    const blocks = [
+      { type: 'section', text: { type: 'mrkdwn', text: headline } },
+      ...(fields.length ? [{ type: 'section', fields }] : []),
+      {
+        type: 'context',
+        elements: [
+          {
+            type: 'mrkdwn',
+            text: submitted
+              ? `Bosscoder HR portal  ·  <${href}|Review their details and verify →>`
+              : `Bosscoder HR portal  ·  <${href}|Open their profile →>`,
+          },
+        ],
+      },
+    ];
+    const res = await slackApi('chat.postMessage', {
+      channel,
+      text: submitted ? `${entry.name} submitted their onboarding form` : `${entry.name} is verified and can sign in now`,
+      attachments: JSON.stringify([{ color: submitted ? '#0C447C' : '#10B981', blocks }]),
+      unfurl_links: 'false',
+    });
+    if (!res.ok) console.error('[slack] onboarding post failed:', explain(res.error));
+  } catch (err) {
+    console.error('[slack] onboarding post error', err);
   }
 }
 

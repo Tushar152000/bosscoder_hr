@@ -12,6 +12,7 @@ import { saveDocument } from '@/lib/documents/files';
 import { documentOwnerKey, isIdDocType } from '@/lib/documents-config';
 import { allErrors, normalizeAnswers } from '@/lib/onboarding/validate';
 import { sendOnboardingSubmittedToHr } from '@/lib/email/onboarding';
+import { postOnboardingToSlack } from '@/lib/slack';
 import { writeAuditLog } from '@/lib/audit';
 import { syncEmployeeToSheet } from '@/lib/sheets/employee-sheet';
 import type { OnboardingAnswers } from '@/types/onboarding';
@@ -149,6 +150,14 @@ export async function submitOnboardingAction(token: string, input: OnboardingAns
         to: [...new Set(hrUsers.map((u) => u.email).filter(Boolean))],
         name: employee.displayName,
         employeeId: employee.employeeId,
+      }),
+      postOnboardingToSlack({
+        event: 'submitted',
+        employeeId: employee.employeeId,
+        name: employee.displayName,
+        designation: employee.designation || null,
+        department: employee.department || null,
+        joiningDate: employee.joiningDate ?? null,
       }),
     ]);
 

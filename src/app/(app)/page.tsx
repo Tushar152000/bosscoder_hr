@@ -17,7 +17,8 @@ import { FeedbackWidget } from "@/components/feedback/feedback-widget";
 import { getQuickCardOrder } from "@/lib/firestore/hr-settings";
 import { listOnboarding } from "@/lib/firestore/onboarding";
 import { BirthdayBanner } from "@/components/home/birthday-banner";
-import { DobMissingBanner } from "@/components/home/dob-missing-banner";
+import { ProfileCompletionCard } from "@/components/profile/profile-completion-card";
+import { getProfileCompletion } from "@/lib/profile-completion";
 import { PhoneMissingBanner } from "@/components/home/phone-missing-banner";
 import { isValidMobile } from "@/lib/phone";
 import { AskHrBanner } from "@/components/home/ask-hr-banner";
@@ -50,9 +51,10 @@ export default async function HomePage({
   // Forms HR reopened for this person (with a deadline) — surfaced on Home too.
   const reopenedForms = myReviewSubs.filter((s) => isReopenPending(s));
 
-  const reportingManager = me?.managerId
-    ? await getEmployeeById(me.managerId)
-    : null;
+  const [reportingManager, completion] = await Promise.all([
+    me?.managerId ? getEmployeeById(me.managerId) : null,
+    me ? getProfileCompletion(me.employeeId) : null,
+  ]);
   const upcomingBirthdays = getUpcomingBirthdays(birthdayEmployees);
   const todayBirthdays = upcomingBirthdays.filter((e) => e.daysUntil === 0);
 
@@ -176,7 +178,7 @@ export default async function HomePage({
 
         {me && !isValidMobile(me.phone) && <PhoneMissingBanner hasWrongNumber={!!me.phone} />}
 
-        {me && <DobMissingBanner hasDob={!!me.dateOfBirth} />}
+        {me && completion && <ProfileCompletionCard completion={completion} employeeId={me.employeeId} />}
 
         <BirthdayBanner people={todayBirthdays} />
 

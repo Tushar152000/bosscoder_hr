@@ -11,7 +11,8 @@ import {
   markChangesRequested,
   markVerified,
 } from '@/lib/firestore/onboarding';
-import { sendOnboardingChangesRequested, sendOnboardingInvite } from '@/lib/email/onboarding';
+import { sendOnboardingChangesRequested, sendOnboardingInvite, sendOnboardingVerified } from '@/lib/email/onboarding';
+import { postOnboardingToSlack } from '@/lib/slack';
 import { writeAuditLog } from '@/lib/audit';
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -72,14 +73,34 @@ export async function sendOnboardingAction(
   }
 }
 
-/** HR checked the details and photos. Closes the link. */
+/**
+ * HR checked the details and photos. Closes the link, which also lets a brand-new
+ * joiner sign in (src/lib/auth/sign-in-gate.ts) — so tell them, and the HR channel.
+ */
 export async function verifyOnboardingAction(employeeId: string): Promise<Result> {
   const user = await requireUser();
   if (!canEditEmployees(user)) return { ok: false, error: 'Forbidden' };
   const employee = await getEmployeeById(employeeId);
   if (!employee || !(await canViewSensitiveFor(user, employee))) return { ok: false, error: 'Forbidden' };
 
+  const record = await getOnboarding(employeeId);
   await markVerified(employeeId, user.uid);
+  await Promise.allSettled([
+    sendOnboardingVerified({
+      to: [record?.sentTo ?? '', employee.email],
+      name: employee.displayName,
+      companyEmail: employee.email,
+    }),
+    postOnboardingToSlack({
+      event: 'verified',
+      employeeId,
+      name: employee.displayName,
+      designation: employee.designation || null,
+      department: employee.department || null,
+      joiningDate: employee.joiningDate ?? null,
+      verifiedBy: user.displayName || null,
+    }),
+  ]);
   await writeAuditLog({
     actorUid: user.uid,
     actorEmail: user.email,

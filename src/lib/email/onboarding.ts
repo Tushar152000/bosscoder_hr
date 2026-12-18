@@ -190,3 +190,31 @@ export async function sendOnboardingSubmittedToHr(args: { to: string[]; name: st
   });
   await Promise.allSettled(args.to.map((to) => sendMail({ to, subject, text, html, fromName: 'Bosscoder Workspace' })));
 }
+
+/** HR verified the joiner's form — they can sign in now. */
+export async function sendOnboardingVerified(args: { to: string[]; name: string; companyEmail: string }) {
+  const to = [...new Set(args.to.map((e) => e.trim().toLowerCase()).filter(Boolean))];
+  if (!to.length) return;
+  const first = firstName(args.name);
+  const portal = appBaseUrl();
+  const subject = 'Welcome to Bosscoder Academy: Your HR Portal Access Is Ready';
+  const text =
+    `Dear ${first},\n\nThank you for completing your onboarding form. HR has verified your details, ` +
+    `and your access to the Bosscoder HR portal is now ready.\n\n` +
+    `Sign in here with your company Google account (${args.companyEmail}):\n${portal}/login\n\n` +
+    `In the portal you can view your profile, apply for leave, see the team directory and reach HR.\n\n` +
+    `If you have any trouble signing in, simply reply to this email.\n\nWarm regards,\nHuman Resources\nBosscoder Academy\n`;
+  const html = layout({
+    preheader: 'Your details are verified. You can now sign in to the Bosscoder HR portal.',
+    content:
+      para(`Dear ${escapeHtml(first)},`) +
+      para('Thank you for completing your onboarding form. HR has verified your details, and your access to the <strong>Bosscoder HR portal</strong> is now ready.') +
+      para(`Sign in with your company Google account: <strong>${escapeHtml(args.companyEmail)}</strong>`) +
+      button(`${portal}/login`, 'Sign in to the HR Portal') +
+      para('In the portal you can view your profile, apply for leave, see the team directory and reach HR.') +
+      para('If you have any trouble signing in, simply reply to this email.') +
+      fallbackLink(`${portal}/login`),
+    footer: 'Sign in only with your company Google account. Never share your login with anyone.',
+  });
+  await Promise.allSettled(to.map((t) => sendMail({ to: t, subject, text, html, fromName: 'Bosscoder Academy HR' })));
+}

@@ -14,6 +14,8 @@ import { OnboardingPanel } from '@/components/onboarding/onboarding-panel';
 import type { OnboardingSummary } from '@/types/onboarding';
 import { IdentityDocuments, type IdDocument } from '@/components/employees/identity-documents';
 import { ProfileAvatarUpload } from '@/components/home/profile-avatar-upload';
+import { ProfileCompletionCard } from '@/components/profile/profile-completion-card';
+import { getProfileCompletion } from '@/lib/profile-completion';
 import { writeAuditLog } from '@/lib/audit';
 import { initials } from '@/lib/utils';
 import { formatDate } from '@/lib/format';
@@ -58,13 +60,14 @@ export default async function EmployeeDetailPage({ params, searchParams }: Props
 
   const canEdit = canEditEmployees(user);
   const isMe = !!employee.userUid && employee.userUid === user.uid;
-  const [manager, directReports, hrUser, allHrUsers, idDocs, onboarding] = await Promise.all([
+  const [manager, directReports, hrUser, allHrUsers, idDocs, onboarding, completion] = await Promise.all([
     employee.managerId ? getEmployeeById(employee.managerId) : Promise.resolve(null),
     listEmployees({ managerId: employee.employeeId, status: 'any', limit: 200 }),
     employee.userUid ? getHrUser(employee.userUid) : Promise.resolve(null),
     listHrUsers(),
     sensitive ? getIdDocuments(documentOwnerKey(employee)) : Promise.resolve([]),
     canEdit ? getOnboarding(employee.employeeId) : Promise.resolve(null),
+    isMe ? getProfileCompletion(employee.employeeId) : Promise.resolve(null),
   ]);
   const avatarColor = colorForName(employee.displayName);
   const photoURL = hrUser?.photoURL ?? null;
@@ -194,6 +197,8 @@ export default async function EmployeeDetailPage({ params, searchParams }: Props
           </div>
         </div>
       </div>
+
+      {completion && <ProfileCompletionCard completion={completion} employeeId={employee.employeeId} />}
 
       {/* Main grid */}
       <div className="grid lg:grid-cols-[1fr_280px] gap-5 items-start">
@@ -509,7 +514,7 @@ function SensitiveCards({
           <DataRow label="UAN" value={sensitive.uan ?? (onboarding?.noUan ? "Doesn't have one" : '—')} />
           <DataRow label="Date of birth" value={sensitive.dob ?? '—'} />
         </FieldGrid>
-        <div className="mt-5">
+        <div id="id-documents" className="mt-5 scroll-mt-20">
           <IdentityDocuments
             employeeId={employeeId}
             employeeName={employeeName}

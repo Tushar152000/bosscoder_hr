@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   ClipboardList,
   FolderOpen,
+  ListChecks,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -30,6 +31,7 @@ const ORG: NavItem[] = [
   { label: 'Roles & access', href: '/settings/roles', icon: ShieldCheck },
   { label: 'Audit log', href: '/settings/audit-log', icon: ClipboardList },
   { label: 'Employee Docs', href: '/settings/employee-documents', icon: FolderOpen },
+  { label: 'Profile completion', href: '/settings/profile-completion', icon: ListChecks },
 ];
 
 interface Props {

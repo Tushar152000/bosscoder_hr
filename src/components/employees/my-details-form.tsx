@@ -117,7 +117,7 @@ export function MyDetailsForm({ employeeId, initial }: { employeeId: string; ini
         </p>
       </Card>
 
-      <Card icon={MapPin} title="Address">
+      <Card id="address" icon={MapPin} title="Address">
         <p className="mb-2 text-[12px] font-medium text-slate-700">Current address</p>
         <AddressInputs
           prefix="address"
@@ -147,7 +147,7 @@ export function MyDetailsForm({ employeeId, initial }: { employeeId: string; ini
         )}
       </Card>
 
-      <Card icon={Users} title="Family">
+      <Card id="family" icon={Users} title="Family">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Father's name">
             <input className={INPUT_CLASS} value={d.family.fatherName ?? ''} onChange={(e) => patch({ family: { ...d.family, fatherName: e.target.value } })} />
@@ -164,7 +164,7 @@ export function MyDetailsForm({ employeeId, initial }: { employeeId: string; ini
         </div>
       </Card>
 
-      <Card icon={PhoneCall} title="Emergency contact">
+      <Card id="emergency" icon={PhoneCall} title="Emergency contact">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <span className="text-[12px] text-slate-600">Same as above?</span>
           {([
