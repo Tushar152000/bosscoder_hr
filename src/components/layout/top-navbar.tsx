@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Bell, ChevronDown, ClipboardList, FileText,
   Home, Inbox, LogOut, UserPlus, Menu, Megaphone, MessageCircle, MessageCircleQuestion, MessageSquareText,
-  Settings as SettingsIcon, User as UserIcon, Users, Vault, X,
+  Settings as SettingsIcon, User as UserIcon, Users, X,
 } from "lucide-react";
 import * as Popover from "@radix-ui/react-popover";
 import { signOut } from "firebase/auth";
@@ -51,8 +51,6 @@ interface Props {
     canViewFeedback?: boolean;
     /** HR and founders: number of new messages in the HR inbox. Undefined for everyone else. */
     hrInboxNew?: number;
-    /** On PAYROLL_ALLOWED_EMAILS — shows the Payroll vault link. */
-    canViewPayroll?: boolean;
   };
   notifications?: NavNotification[];
 }
@@ -88,7 +86,6 @@ export function TopNavbar({ user, notifications = [] }: Props) {
     { href: "/performance",  label: "Performance",    icon: ClipboardList },
     ...(canManageOfferLetters ? [{ href: "/offers",         label: "Offer Letters",   icon: FileText  }] : []),
     ...(canManageEmployees    ? [{ href: "/communications", label: "Communications",  icon: Megaphone }] : []),
-    ...(user.canViewPayroll   ? [{ href: "/payroll",        label: "Payroll",         icon: Vault     }] : []),
   ];
 
   const { confirm, dialog } = useDialog();
