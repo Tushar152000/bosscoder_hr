@@ -23,6 +23,7 @@ import { CopyButton } from '@/components/ui/copy-button';
 import { DirectoryHeader } from './directory-header';
 import type { DirectoryPerson } from '@/types/directory';
 import type { EmployeeStatus, EmploymentType } from '@/types/employee';
+import { OCCASION_TINT, OccasionBackdrop, OccasionTag } from '@/components/celebrations/occasion-avatar';
 
 type GroupBy = 'dept' | 'manager' | 'none';
 type Layout = 'list' | 'cards';
@@ -271,7 +272,12 @@ export function DirectoryClient({ people, totalEmployees, totalManagers, canCrea
     const cmp = (a: DirectoryPerson, b: DirectoryPerson) => {
       const x = sort.key === 'joined' ? a.joinedISO : sort.key === 'dept' ? deptKey(a) : a.name;
       const y = sort.key === 'joined' ? b.joinedISO : sort.key === 'dept' ? deptKey(b) : b.name;
-      return (x < y ? -1 : x > y ? 1 : 0) * sort.dir || a.name.localeCompare(b.name);
+      // Today's birthdays / anniversaries first, so they're easy to spot and wish.
+      return (
+        Number(!!b.occasion) - Number(!!a.occasion) ||
+        (x < y ? -1 : x > y ? 1 : 0) * sort.dir ||
+        a.name.localeCompare(b.name)
+      );
     };
     if (groupBy === 'none') return [{ key: 'all', rows: [...filtered].sort(cmp) }];
 
@@ -738,7 +744,7 @@ function PersonRow({
   showEvals?: boolean;
 }) {
   return (
-    <div className="group relative flex min-h-[58px] items-center border-b border-slate-100 transition hover:bg-[#FBFCFE] md:grid md:[grid-template-columns:var(--cols)]">
+    <div className={cn('group relative flex min-h-[58px] items-center border-b border-slate-100 transition hover:bg-[#FBFCFE] md:grid md:[grid-template-columns:var(--cols)]', p.occasion && OCCASION_TINT[p.occasion.kind])}>
       {/* Name — the link covers the whole row */}
       <div className="flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5">
         <PersonAvatar person={p} size="md" />
@@ -753,6 +759,7 @@ function PersonRow({
                 Founder
               </span>
             )}
+            <OccasionTag occasion={p.occasion} />
             <span className="md:hidden"><StatusPill status={p.status} /></span>
           </Link>
           <p className="truncate text-[12px] text-slate-500">
@@ -821,7 +828,8 @@ function PersonRow({
 
 function PersonCard({ person: p, q }: { person: DirectoryPerson; q: string }) {
   return (
-    <div className="relative flex min-w-0 flex-col rounded-xl border border-slate-200/70 bg-white p-3.5 transition hover:border-slate-300 hover:shadow-[0_4px_14px_rgba(15,23,42,0.06)]">
+    <div className="relative isolate flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200/70 bg-white p-3.5 transition hover:border-slate-300 hover:shadow-[0_4px_14px_rgba(15,23,42,0.06)]">
+      <OccasionBackdrop occasion={p.occasion} compact className="-z-10" />
       <div className="mb-2.5 flex items-start justify-between">
         <PersonAvatar person={p} size="lg" />
         <StatusPill status={p.status} />
@@ -836,6 +844,7 @@ function PersonCard({ person: p, q }: { person: DirectoryPerson; q: string }) {
             Founder
           </span>
         )}
+        <OccasionTag occasion={p.occasion} />
       </Link>
       <p className="truncate text-[12.5px] text-slate-500">
         {p.code && <><span className="tabular-nums text-slate-400"><Highlight text={p.code} q={q} /></span> · </>}

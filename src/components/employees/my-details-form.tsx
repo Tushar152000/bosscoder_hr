@@ -1,9 +1,12 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, History, IdCard, Loader2, MapPin, PhoneCall, Smartphone, Users } from 'lucide-react';
+import { Camera, Check, FileImage, History, IdCard, Loader2, Lock, MapPin, PhoneCall, Smartphone, Users } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { isValidMobile } from '@/lib/phone';
+import type { ProfileCompletion, ProfileItemKey } from '@/lib/profile-items';
 import { Field, INPUT_CLASS } from '@/components/forms/field';
 import { PhoneField } from '@/components/forms/phone-field';
 import { StateSelect } from '@/components/forms/state-select';
@@ -35,10 +38,13 @@ export function MyDetailsForm({
   employeeId,
   initial,
   idDocs,
+  completion,
 }: {
   employeeId: string;
   initial: MyDetails;
   idDocs: IdDocument[];
+  /** Saved completion — photo and ID card photos come from here; the rest is live from the form. */
+  completion: ProfileCompletion | null;
 }) {
   const router = useRouter();
   const [d, setD] = useState<MyDetails>({
@@ -56,6 +62,55 @@ export function MyDetailsForm({
     setSaved(false);
   }
 
+  // Live checklist: what's typed counts straight away; photo + ID card photos come from the server.
+  const savedMissing = new Set<ProfileItemKey>(completion?.missing ?? []);
+  const live: Record<ProfileItemKey, boolean> = {
+    photo: !savedMissing.has('photo'),
+    phone: isValidMobile(d.phone),
+    personalEmail: !!d.personalEmail?.trim(),
+    dob: !!d.dob,
+    pan: !!d.identity.pan?.trim(),
+    aadhaar: !!d.identity.aadhaar?.trim(),
+    address: !!d.address.line1?.trim(),
+    permanentAddress: d.permanentSame ? !!d.address.line1?.trim() : !!d.permanentAddress.line1?.trim(),
+    family: !!(d.family.fatherName?.trim() || d.family.motherName?.trim()),
+    emergency: !!(d.emergencyContact.name?.trim() && d.emergencyContact.phone),
+    aadhaarFront: !savedMissing.has('aadhaarFront'),
+    aadhaarBack: !savedMissing.has('aadhaarBack'),
+    panCard: !savedMissing.has('panCard'),
+  };
+  const doneCount = Object.values(live).filter(Boolean).length;
+  const total = Object.keys(live).length;
+  const percent = Math.round((doneCount / total) * 100);
+
+  const sections: { id: string; label: string; icon: typeof IdCard; done: boolean | null }[] = [
+    { id: 'phone', label: 'Contact', icon: Smartphone, done: live.phone && live.personalEmail },
+    { id: 'identity', label: 'Identity', icon: IdCard, done: live.pan && live.aadhaar && live.dob },
+    { id: 'id-documents', label: 'ID card photos', icon: FileImage, done: live.aadhaarFront && live.aadhaarBack && live.panCard },
+    { id: 'address', label: 'Address', icon: MapPin, done: live.address && live.permanentAddress },
+    { id: 'family', label: 'Family', icon: Users, done: live.family },
+    { id: 'emergency', label: 'Emergency contact', icon: PhoneCall, done: live.emergency },
+    { id: 'previous', label: 'Previous employment', icon: History, done: null },
+  ];
+  const doneOf = (id: string) => sections.find((x) => x.id === id)?.done ?? null;
+
+  // Highlight the section currently in view.
+  const [active, setActive] = useState('phone');
+  useEffect(() => {
+    const els = ['phone', 'identity', 'id-documents', 'address', 'family', 'emergency', 'previous']
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => !!el);
+    const io = new IntersectionObserver(
+      (entries) => {
+        const top = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+        if (top) setActive(top.target.id);
+      },
+      { rootMargin: '-90px 0px -55% 0px' },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+
   function save(e: React.FormEvent) {
     e.preventDefault();
     setErrors({});
@@ -68,8 +123,58 @@ export function MyDetailsForm({
   }
 
   return (
-    <form onSubmit={save} className="space-y-5">
-      <Card id="phone" icon={Smartphone} title="Contact">
+    <form onSubmit={save} className="grid items-start gap-6 lg:grid-cols-[264px_minmax(0,1fr)]">
+      {/* Left rail: progress + sections */}
+      <aside className="hidden space-y-4 lg:sticky lg:top-24 lg:block">
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_1px_3px_rgba(15,35,104,0.05)]">
+          <div className="flex items-center gap-3.5">
+            <Ring percent={percent} />
+            <div className="min-w-0">
+              <p className="text-[13.5px] font-semibold text-[#202658]">
+                {percent === 100 ? 'Profile complete' : 'Profile progress'}
+              </p>
+              <p className="mt-0.5 text-[12px] text-slate-500">
+                <span className="font-semibold tabular-nums text-slate-700">{doneCount}</span> of {total} done
+              </p>
+            </div>
+          </div>
+          {!live.photo && (
+            <Link
+              href={`/directory/${employeeId}`}
+              className="mt-3 flex items-center gap-2 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-[12px] font-medium text-[#0C447C] hover:border-[#0C447C] hover:bg-[#F3F8FD]"
+            >
+              <Camera className="h-3.5 w-3.5" /> Add a profile photo
+            </Link>
+          )}
+        </div>
+
+        <nav aria-label="Sections" className="rounded-2xl border border-slate-200/80 bg-white p-2 shadow-[0_1px_3px_rgba(15,35,104,0.05)]">
+          {sections.map(({ id, label, icon: Icon, done }) => (
+            <a
+              key={id}
+              href={`#${id}`}
+              aria-current={active === id ? 'location' : undefined}
+              className={cn(
+                'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition',
+                active === id ? 'bg-[#E6F1FB] font-semibold text-[#0C447C]' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+              )}
+            >
+              <Icon className={cn('h-4 w-4 shrink-0', active === id ? 'text-[#0C447C]' : 'text-slate-400')} />
+              <span className="flex-1 truncate">{label}</span>
+              <StatusDot done={done} />
+            </a>
+          ))}
+        </nav>
+
+        <p className="flex gap-2 px-1 text-[11.5px] leading-relaxed text-slate-400">
+          <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          Only you, HR and the founders can see these details.
+        </p>
+      </aside>
+
+      <div className="min-w-0 space-y-5">
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+      <Card id="phone" icon={Smartphone} title="Contact" done={doneOf('phone')} className="xl:col-span-2">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Mobile number" error={err('phone')} helpText="HR uses it to reach you and for payroll">
             <PhoneField value={d.phone ?? ''} onChange={(v) => patch({ phone: v || null })} />
@@ -86,8 +191,8 @@ export function MyDetailsForm({
         </div>
       </Card>
 
-      <Card id="identity" icon={IdCard} title="Identity">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <Card id="identity" icon={IdCard} title="Identity" done={doneOf('identity')} className="xl:col-span-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Field label="PAN" error={err('pan')}>
             <input
               className={`${INPUT_CLASS} uppercase`}
@@ -136,14 +241,31 @@ export function MyDetailsForm({
         </div>
       </Card>
 
-      <Card id="address" icon={MapPin} title="Address">
+      <Card id="address" icon={MapPin} title="Address" done={doneOf('address')} className="xl:col-span-2">
+        <div className={cn('grid gap-x-8 gap-y-5', !d.permanentSame && 'xl:grid-cols-2')}>
+        <div>
         <p className="mb-2 text-[12px] font-medium text-slate-700">Current address</p>
         <AddressInputs
           prefix="address"
           value={d.address}
           err={err}
+          wide={d.permanentSame}
           onChange={(k, v) => patch({ address: { ...d.address, [k]: v } })}
         />
+        </div>
+        {!d.permanentSame && (
+          <div>
+            <p className="mb-2 text-[12px] font-medium text-slate-700">Permanent address</p>
+            <AddressInputs
+              prefix="permanentAddress"
+              value={d.permanentAddress}
+              err={err}
+              wide={false}
+              onChange={(k, v) => patch({ permanentAddress: { ...d.permanentAddress, [k]: v } })}
+            />
+          </div>
+        )}
+        </div>
         <label className="mt-4 flex items-center gap-2 text-[13px] text-slate-800">
           <input
             type="checkbox"
@@ -153,20 +275,9 @@ export function MyDetailsForm({
           />
           Permanent address is the same
         </label>
-        {!d.permanentSame && (
-          <div className="mt-4">
-            <p className="mb-2 text-[12px] font-medium text-slate-700">Permanent address</p>
-            <AddressInputs
-              prefix="permanentAddress"
-              value={d.permanentAddress}
-              err={err}
-              onChange={(k, v) => patch({ permanentAddress: { ...d.permanentAddress, [k]: v } })}
-            />
-          </div>
-        )}
       </Card>
 
-      <Card id="family" icon={Users} title="Family">
+      <Card id="family" icon={Users} title="Family" done={doneOf('family')} className="h-full">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Father's name">
             <input className={INPUT_CLASS} value={d.family.fatherName ?? ''} onChange={(e) => patch({ family: { ...d.family, fatherName: e.target.value } })} />
@@ -183,7 +294,7 @@ export function MyDetailsForm({
         </div>
       </Card>
 
-      <Card id="emergency" icon={PhoneCall} title="Emergency contact">
+      <Card id="emergency" icon={PhoneCall} title="Emergency contact" done={doneOf('emergency')} className="h-full">
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <span className="text-[12px] text-slate-600">Same as above?</span>
           {([
@@ -214,11 +325,11 @@ export function MyDetailsForm({
             );
           })}
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Name">
             <input className={INPUT_CLASS} value={d.emergencyContact.name ?? ''} onChange={(e) => patch({ emergencyContact: { ...d.emergencyContact, name: e.target.value } })} />
           </Field>
-          <Field label="Mobile" error={err('emergencyContact.phone')}>
+          <Field label="Mobile" error={err('emergencyContact.phone')} className="sm:col-span-2">
             <PhoneField value={d.emergencyContact.phone ?? ''} onChange={(v) => patch({ emergencyContact: { ...d.emergencyContact, phone: v } })} />
           </Field>
           <Field label="Relation">
@@ -232,8 +343,8 @@ export function MyDetailsForm({
         </div>
       </Card>
 
-      <Card icon={History} title="Previous employment">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <Card id="previous" icon={History} title="Previous employment" subtitle="Optional" className="xl:col-span-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Field label="Company" helpText="Leave blank if this is your first job">
             <input className={INPUT_CLASS} value={d.previousEmployment.company ?? ''} onChange={(e) => patch({ previousEmployment: { ...d.previousEmployment, company: e.target.value } })} />
           </Field>
@@ -248,6 +359,7 @@ export function MyDetailsForm({
           </Field>
         </div>
       </Card>
+      </div>
 
       <div className="sticky bottom-0 -mx-4 flex items-center justify-end gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur md:mx-0 md:rounded-xl md:border">
         {errors.form && <p className="mr-auto text-[12px] text-red-600">{errors.form}</p>}
@@ -274,19 +386,89 @@ export function MyDetailsForm({
           {pending ? 'Saving…' : 'Save changes'}
         </button>
       </div>
+      </div>
     </form>
   );
 }
 
-function Card({ id, icon: Icon, title, children }: { id?: string; icon: typeof IdCard; title: string; children: React.ReactNode }) {
+function Card({
+  id,
+  icon: Icon,
+  title,
+  subtitle,
+  done = null,
+  className,
+  children,
+}: {
+  id?: string;
+  icon: typeof IdCard;
+  title: string;
+  subtitle?: string;
+  /** true = complete, false = something missing, null = no badge. */
+  done?: boolean | null;
+  className?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <section id={id} className="scroll-mt-20 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,35,104,0.05)]">
-      <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-3 md:px-5">
-        <Icon className="h-4 w-4 text-[#0C447C]" />
-        <p className="text-[13px] font-semibold text-slate-700">{title}</p>
+    <section
+      id={id}
+      className={cn('scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_3px_rgba(15,35,104,0.05)]', className)}
+    >
+      <div className="flex items-center gap-2.5 border-b border-slate-100 px-4 py-3 md:px-5">
+        <span className="grid h-7 w-7 place-items-center rounded-lg bg-[#E6F1FB]">
+          <Icon className="h-3.5 w-3.5 text-[#0C447C]" />
+        </span>
+        <p className="text-[13.5px] font-semibold text-slate-800">{title}</p>
+        {subtitle && <span className="text-[11.5px] text-slate-400">{subtitle}</span>}
+        {done === true && (
+          <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+            <Check className="h-3 w-3" strokeWidth={3} /> Complete
+          </span>
+        )}
+        {done === false && (
+          <span className="ml-auto rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">Needs info</span>
+        )}
       </div>
       <div className="px-4 py-4 md:px-5">{children}</div>
     </section>
+  );
+}
+
+/** Progress ring for the left rail. */
+function Ring({ percent }: { percent: number }) {
+  const r = 22;
+  const c = 2 * Math.PI * r;
+  const tone = percent >= 75 ? '#10B981' : percent >= 40 ? '#F59E0B' : '#F43F5E';
+  return (
+    <div className="relative h-14 w-14 shrink-0" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Profile completion">
+      <svg viewBox="0 0 56 56" className="h-14 w-14 -rotate-90">
+        <circle cx="28" cy="28" r={r} fill="none" stroke="#EEF2F7" strokeWidth="5" />
+        <circle
+          cx="28"
+          cy="28"
+          r={r}
+          fill="none"
+          stroke={tone}
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - percent / 100)}
+          className="transition-[stroke-dashoffset] duration-500"
+        />
+      </svg>
+      <span className="absolute inset-0 grid place-items-center text-[13px] font-bold tabular-nums text-[#202658]">{percent}%</span>
+    </div>
+  );
+}
+
+function StatusDot({ done }: { done: boolean | null }) {
+  if (done === null) return <span className="text-[10.5px] text-slate-400">Optional</span>;
+  return done ? (
+    <span className="grid h-4 w-4 place-items-center rounded-full bg-emerald-500 text-white" title="Complete">
+      <Check className="h-2.5 w-2.5" strokeWidth={4} />
+    </span>
+  ) : (
+    <span className="h-2 w-2 rounded-full bg-amber-400" title="Needs info" />
   );
 }
 
@@ -295,27 +477,30 @@ function AddressInputs({
   value,
   onChange,
   err,
+  wide = false,
 }: {
   prefix: string;
+  /** Full card width: street + area side by side, city/state/pincode in one row. */
+  wide?: boolean;
   value: AddressFields;
   onChange: (k: keyof AddressFields, v: string) => void;
   err: (path: string) => string | null;
 }) {
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <Field label="House / flat, street" className="sm:col-span-2">
+    <div className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2', wide && 'xl:grid-cols-6')}>
+      <Field label="House / flat, street" className={cn('sm:col-span-2', wide && 'xl:col-span-3')}>
         <input className={INPUT_CLASS} value={value.line1 ?? ''} onChange={(e) => onChange('line1', e.target.value)} />
       </Field>
-      <Field label="Area / landmark" optional className="sm:col-span-2">
+      <Field label="Area / landmark" optional className={cn('sm:col-span-2', wide && 'xl:col-span-3')}>
         <input className={INPUT_CLASS} value={value.line2 ?? ''} onChange={(e) => onChange('line2', e.target.value)} />
       </Field>
-      <Field label="City">
+      <Field label="City" className={cn(wide && 'xl:col-span-2')}>
         <input className={INPUT_CLASS} value={value.city ?? ''} onChange={(e) => onChange('city', e.target.value)} />
       </Field>
-      <Field label="State">
-        <StateSelect value={value.state} pincode={value.pincode} onChange={(v) => onChange('state', v)} />
+      <Field label="State" className={cn(wide && 'xl:col-span-2')}>
+        <StateSelect value={value.state} pincode={value.pincode} city={value.city} onChange={(v) => onChange('state', v)} />
       </Field>
-      <Field label="Pincode" error={err(`${prefix}.pincode`)}>
+      <Field label="Pincode" error={err(`${prefix}.pincode`)} className={cn(wide && 'xl:col-span-2')}>
         <input
           className={INPUT_CLASS}
           inputMode="numeric"

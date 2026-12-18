@@ -97,7 +97,7 @@ export function HrFeedbackSendForm({ sender }: { sender: { name: string; initial
           id="hr-feedback-message"
           value={message}
           onChange={(e) => { setMessage(e.target.value); setError(null); }}
-          rows={6}
+          rows={5}
           maxLength={MESSAGE_MAX}
           placeholder="What do you need from HR? Add details like dates or amounts so HR can help faster."
           className="w-full resize-y rounded-xl border border-slate-200 px-3.5 py-3 text-base leading-relaxed text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#0C447C] focus:ring-2 focus:ring-[#0C447C]/15 sm:text-[14px]"

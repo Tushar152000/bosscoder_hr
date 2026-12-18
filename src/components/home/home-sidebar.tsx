@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { BirthdayPanel } from '@/components/home/birthday-panel';
 import { ProfileAvatarUpload } from '@/components/home/profile-avatar-upload';
+import { OccasionBackdrop, OccasionChip } from '@/components/celebrations/occasion-avatar';
+import type { TodayOccasion } from '@/lib/celebrations/today';
 import { isChristmasSeason } from '@/lib/festive';
 import { initials } from '@/lib/utils';
 import { colorForName } from '@/lib/directory/colors';
@@ -43,6 +45,8 @@ interface HomeSidebarProps {
   isFounder: boolean;
   reportingManager?: EmployeePublic | null;
   upcomingBirthdays: { id: string; name: string; department?: string; daysUntil: number }[];
+  /** Your birthday / work anniversary today. */
+  occasion?: TodayOccasion | null;
 }
 
 export function HomeSidebar({
@@ -58,6 +62,7 @@ export function HomeSidebar({
   isFounder,
   reportingManager,
   upcomingBirthdays,
+  occasion = null,
 }: HomeSidebarProps) {
   const hasProfile = !!designation || !!department || !!joiningDate;
   const roleLabel = ROLE_LABELS[role] ?? role;
@@ -72,6 +77,8 @@ export function HomeSidebar({
         {/* decorative blobs */}
         <div className="pointer-events-none absolute -top-6 -right-6 w-28 h-28 rounded-full bg-[#0C447C]/10 blur-3xl" />
         <div className="pointer-events-none absolute bottom-0 left-0 w-16 h-16 rounded-full bg-[#0C447C]/5 blur-2xl" />
+        {/* Birthday / work anniversary: glow, confetti and balloons behind the avatar */}
+        <OccasionBackdrop occasion={occasion} />
 
         <div className="relative flex flex-col items-center text-center gap-3">
           {/* Avatar — click to upload a new photo */}
@@ -108,6 +115,11 @@ export function HomeSidebar({
               <span className="ml-1.5 inline-block mt-2 rounded-full border border-slate-200 bg-white/80 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-slate-600 tabular-nums">
                 {employeeCode}
               </span>
+            )}
+            {occasion && (
+              <div className="mt-2">
+                <OccasionChip occasion={occasion} own />
+              </div>
             )}
           </div>
         </div>

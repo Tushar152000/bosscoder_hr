@@ -13,11 +13,13 @@ import { listCycles } from '@/lib/firestore/review-cycles';
 import { listSubmissionsForCycle } from '@/lib/firestore/review-submissions';
 import { isSubmitted, type ReviewSubmission } from '@/types/review';
 import type { EmployeePublic } from '@/types/employee';
+import { occasionToday, previewOccasion } from '@/lib/celebrations/today';
 
 export const metadata = { title: 'Directory' };
 
-export default async function DirectoryPage() {
+export default async function DirectoryPage({ searchParams }: { searchParams: Promise<{ celebrate?: string }> }) {
   const user = await requireUser();
+  const { celebrate } = await searchParams;
 
   const priv = isPrivileged(user.roles);
   const [employees, hrUsers] = await Promise.all([
@@ -33,6 +35,14 @@ export default async function DirectoryPage() {
   );
 
   const people = buildPeople(employees, photoByUid);
+
+  // Birthday / work anniversary today. `?celebrate=` previews it on your own row (localhost only).
+  for (const e of employees) {
+    if (e.status === 'left' || !e.active) continue;
+    const p = people.find((x) => x.id === e.employeeId);
+    const preview = e.userUid === user.uid ? previewOccasion(celebrate, e.joiningDate) : null;
+    if (p) p.occasion = preview ?? occasionToday(e);
+  }
 
   // Review progress for the open cycle — HR/founders/cycle managers only.
   let evalCycleName: string | null = null;

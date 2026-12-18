@@ -394,3 +394,15 @@ a,
   aspect-ratio: 1125 / 647;
   transform: translateY(61.5%) scaleX(-1);
 }
+
+/* Birthday / work-anniversary backdrop behind a profile avatar (OccasionBackdrop). */
+@keyframes occasion-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -7px; }
+}
+.occasion-float {
+  animation: occasion-float 3.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .occasion-float { animation: none; }
+}

@@ -30,16 +30,17 @@ import { isChristmasSeason } from "@/lib/festive";
 import { ReopenedFormsBanner } from "@/components/performance/reopened-forms-banner";
 import { listSubmissionsForReviewer } from "@/lib/firestore/review-submissions";
 import { isReopenPending } from "@/types/review";
+import { occasionToday, previewOccasion } from "@/lib/celebrations/today";
 
 export const metadata = { title: "Home" };
 
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; celebrate?: string }>;
 }) {
   const user = await requireUser();
-  const { error } = await searchParams;
+  const { error, celebrate } = await searchParams;
 
   const [me, hrUser, birthdayEmployees, cardOrder, myReviewSubs] = await Promise.all([
     getEmployeeByUserUid(user.uid),
@@ -55,6 +56,7 @@ export default async function HomePage({
     me?.managerId ? getEmployeeById(me.managerId) : null,
     me ? getProfileCompletion(me.employeeId) : null,
   ]);
+  const occasion = me ? previewOccasion(celebrate, me.joiningDate) ?? occasionToday(me) : null;
   const upcomingBirthdays = getUpcomingBirthdays(birthdayEmployees);
   const todayBirthdays = upcomingBirthdays.filter((e) => e.daysUntil === 0);
 
@@ -215,6 +217,7 @@ export default async function HomePage({
         isHR={isHR}
         isFounder={isFounder}
         reportingManager={reportingManager}
+        occasion={occasion}
         upcomingBirthdays={upcomingBirthdays}
       />
     </div>

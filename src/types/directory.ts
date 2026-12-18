@@ -1,4 +1,5 @@
 import type { EmploymentType, EmployeeStatus } from '@/types/employee';
+import type { TodayOccasion } from '@/lib/celebrations/today';
 
 /** One row in the employee directory. Everyone appears exactly once. */
 export interface DirectoryPerson {
@@ -26,6 +27,8 @@ export interface DirectoryPerson {
   /** Everyone below this person in the reporting line. */
   teamSize: number;
   isFounder: boolean;
+  /** Birthday / work anniversary today (active people only). */
+  occasion?: TodayOccasion | null;
   /**
    * Open review cycle progress — only sent to people who manage cycles.
    * 'none' = no form for this person in the cycle.

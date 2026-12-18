@@ -449,7 +449,7 @@ function AddressInputs({
         <input className={INPUT_CLASS} value={value.city ?? ''} onChange={(e) => onChange('city', e.target.value)} />
       </Field>
       <Field label="State" required error={err(`${prefix}.state`)}>
-        <StateSelect value={value.state} pincode={value.pincode} onChange={(v) => onChange('state', v)} />
+        <StateSelect value={value.state} pincode={value.pincode} city={value.city} onChange={(v) => onChange('state', v)} />
       </Field>
       <Field label="Pincode" required error={err(`${prefix}.pincode`)}>
         <input className={INPUT_CLASS} inputMode="numeric" maxLength={6} value={value.pincode ?? ''} onChange={(e) => onChange('pincode', e.target.value.replace(/\D/g, ''))} />

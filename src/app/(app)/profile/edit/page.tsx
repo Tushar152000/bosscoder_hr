@@ -28,7 +28,7 @@ export default async function EditMyDetailsPage() {
   if (!full) redirect('/settings/account');
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5 px-4 py-5 md:px-8">
+    <div className="mx-auto w-full max-w-[1320px] space-y-5 px-4 py-5 md:px-8">
       <div>
         <Breadcrumbs
           items={[{ label: 'My profile', href: `/directory/${me.employeeId}` }, { label: 'Edit my details' }]}
@@ -40,11 +40,17 @@ export default async function EditMyDetailsPage() {
         </p>
       </div>
 
-      {completion && <ProfileCompletionCard completion={completion} employeeId={me.employeeId} compact />}
+      {/* Phones/tablets: the strip; on desktop the left rail shows progress instead. */}
+      {completion && (
+        <div className="lg:hidden">
+          <ProfileCompletionCard completion={completion} employeeId={me.employeeId} compact />
+        </div>
+      )}
 
       <MyDetailsForm
         employeeId={me.employeeId}
         idDocs={idDocs}
+        completion={completion}
         initial={{
           phone: me.phone,
           personalEmail: full.personalEmail,

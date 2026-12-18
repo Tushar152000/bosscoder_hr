@@ -16,6 +16,8 @@ import { IdentityDocuments, type IdDocument } from '@/components/employees/ident
 import { ProfileAvatarUpload } from '@/components/home/profile-avatar-upload';
 import { ProfileCompletionCard } from '@/components/profile/profile-completion-card';
 import { getProfileCompletion } from '@/lib/profile-completion';
+import { OccasionBackdrop, OccasionChip } from '@/components/celebrations/occasion-avatar';
+import { occasionToday, previewOccasion } from '@/lib/celebrations/today';
 import { writeAuditLog } from '@/lib/audit';
 import { initials } from '@/lib/utils';
 import { formatDate } from '@/lib/format';
@@ -27,7 +29,7 @@ import { formatPhone } from '@/lib/phone';
 
 interface Props {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ msg?: string }>;
+  searchParams: Promise<{ msg?: string; celebrate?: string }>;
 }
 
 export async function generateMetadata({ params }: Props) {
@@ -39,7 +41,7 @@ export async function generateMetadata({ params }: Props) {
 export default async function EmployeeDetailPage({ params, searchParams }: Props) {
   const user = await requireUser();
   const { id } = await params;
-  const { msg } = await searchParams;
+  const { msg, celebrate } = await searchParams;
   const employee = await getEmployeeById(id);
   if (!employee) notFound();
 
@@ -70,6 +72,9 @@ export default async function EmployeeDetailPage({ params, searchParams }: Props
     isMe ? getProfileCompletion(employee.employeeId) : Promise.resolve(null),
   ]);
   const avatarColor = colorForName(employee.displayName);
+  const occasion = employee.active
+    ? previewOccasion(celebrate, employee.joiningDate) ?? occasionToday(employee)
+    : null;
   const photoURL = hrUser?.photoURL ?? null;
   const reportPhotoByUid = new Map(
     allHrUsers.filter((u) => u.photoURL).map((u) => [u.uid, u.photoURL as string]),
@@ -88,9 +93,12 @@ export default async function EmployeeDetailPage({ params, searchParams }: Props
 
       {/* Header card */}
       <div className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_2px_8px_-2px_rgba(15,35,104,0.08)]">
-        <div className="h-20 bg-gradient-to-r from-[#EEF5FF] via-[#E6F0FD] to-[#F6F9FF]" />
+        <div className="relative h-20 bg-gradient-to-r from-[#EEF5FF] via-[#E6F0FD] to-[#F6F9FF]">
+          {/* Birthday / work anniversary: glow, confetti and balloons behind the header */}
+          <OccasionBackdrop occasion={occasion} compact />
+        </div>
         <div className="px-5 pb-5 md:px-6">
-          <div className="-mt-10 flex flex-wrap items-end justify-between gap-4">
+          <div className="relative -mt-10 flex flex-wrap items-end justify-between gap-4">
             <div className="flex items-end gap-4">
               {isMe ? (
                 <ProfileAvatarUpload
@@ -121,6 +129,14 @@ export default async function EmployeeDetailPage({ params, searchParams }: Props
                   {employee.designation || '—'}
                   {employee.department && <> · {employee.department}</>}
                 </p>
+                {occasion && (
+                  <OccasionChip
+                    occasion={occasion}
+                    own={isMe}
+                    firstName={employee.displayName.split(' ')[0]}
+                    className="mt-1.5"
+                  />
+                )}
               </div>
             </div>
             {isMe && !canEdit && (

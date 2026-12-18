@@ -541,7 +541,7 @@ function AddressFieldsInput({
         <input className={INPUT_CLASS} value={value.city ?? ''} onChange={(e) => onChange('city', e.target.value)} />
       </Field>
       <Field label="State" optional>
-        <StateSelect value={value.state} pincode={value.pincode} onChange={(v) => onChange('state', v)} />
+        <StateSelect value={value.state} pincode={value.pincode} city={value.city} onChange={(v) => onChange('state', v)} />
       </Field>
       <Field label="Pincode" optional>
         <input className={INPUT_CLASS} value={value.pincode ?? ''} onChange={(e) => onChange('pincode', e.target.value)} />
