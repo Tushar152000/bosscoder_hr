@@ -3,6 +3,10 @@ import { requireUser } from '@/lib/auth/guard';
 import { getEmployeeByUserUid, getEmployeeFull } from '@/lib/firestore/employees';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
 import { MyDetailsForm } from '@/components/employees/my-details-form';
+import { getIdDocuments } from '@/lib/firestore/documents';
+import { documentOwnerKey } from '@/lib/documents-config';
+import { getProfileCompletion } from '@/lib/profile-completion';
+import { ProfileCompletionCard } from '@/components/profile/profile-completion-card';
 import type { AddressFields } from '@/types/employee';
 
 export const metadata = { title: 'Edit my details' };
@@ -16,7 +20,11 @@ export default async function EditMyDetailsPage() {
   const user = await requireUser();
   const me = await getEmployeeByUserUid(user.uid);
   if (!me) redirect('/settings/account');
-  const full = await getEmployeeFull(me.employeeId);
+  const [full, idDocs, completion] = await Promise.all([
+    getEmployeeFull(me.employeeId),
+    getIdDocuments(documentOwnerKey(me)),
+    getProfileCompletion(me.employeeId),
+  ]);
   if (!full) redirect('/settings/account');
 
   return (
@@ -32,8 +40,11 @@ export default async function EditMyDetailsPage() {
         </p>
       </div>
 
+      {completion && <ProfileCompletionCard completion={completion} employeeId={me.employeeId} compact />}
+
       <MyDetailsForm
         employeeId={me.employeeId}
+        idDocs={idDocs}
         initial={{
           phone: me.phone,
           personalEmail: full.personalEmail,

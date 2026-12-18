@@ -43,7 +43,7 @@ export interface ProfileCompletion {
 /** Where the employee goes to fill an item in. */
 export function profileItemHref(where: Where, employeeId: string): string {
   if (where === 'photo') return `/directory/${employeeId}`;
-  if (where === 'documents') return `/directory/${employeeId}#id-documents`;
+  if (where === 'documents') return '/profile/edit#id-documents';
   return `/profile/edit#${where}`;
 }
 

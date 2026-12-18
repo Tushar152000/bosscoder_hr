@@ -19,6 +19,7 @@ import { createEmployeeAction } from '@/app/(app)/directory/actions';
 import { sendOnboardingAction } from '@/app/(app)/onboarding/actions';
 import { toast } from 'sonner';
 import { Field, INPUT_CLASS } from '@/components/forms/field';
+import { StateSelect } from '@/components/forms/state-select';
 import { PhoneField } from '@/components/forms/phone-field';
 import { formatPhone, isValidMobile } from '@/lib/phone';
 import { SectionStepper, type SectionItem } from '@/components/forms/section-stepper';
@@ -504,7 +505,7 @@ function AddressInputs({ value, onChange }: { value: EmployeeInput['address']; o
         <input type="text" className={INPUT_CLASS} value={value.city ?? ''} onChange={(e) => onChange('city', e.target.value)} />
       </Field>
       <Field label="State" optional>
-        <input type="text" className={INPUT_CLASS} value={value.state ?? ''} onChange={(e) => onChange('state', e.target.value)} />
+        <StateSelect value={value.state} pincode={value.pincode} onChange={(v) => onChange('state', v)} />
       </Field>
       <Field label="Pincode" optional>
         <input type="text" className={INPUT_CLASS} value={value.pincode ?? ''} onChange={(e) => onChange('pincode', e.target.value)} />

@@ -5,10 +5,12 @@ import { PROFILE_ITEMS, profileItemHref, type ProfileCompletion } from '@/lib/pr
 interface Props {
   completion: ProfileCompletion;
   employeeId: string;
+  /** On the edit page itself: no "Complete my profile" link. */
+  compact?: boolean;
 }
 
 /** "Your profile is 62% complete" + one link per missing item. Hidden once complete. */
-export function ProfileCompletionCard({ completion, employeeId }: Props) {
+export function ProfileCompletionCard({ completion, employeeId, compact = false }: Props) {
   if (!completion.missing.length) return null;
   const missing = PROFILE_ITEMS.filter((i) => completion.missing.includes(i.key));
   const tone =
@@ -52,6 +54,7 @@ export function ProfileCompletionCard({ completion, employeeId }: Props) {
               </Link>
             ))}
           </div>
+          {!compact && (
           <Link
             href="/profile/edit"
             className="group mt-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#0C447C] hover:text-[#0a3a6b]"
@@ -59,6 +62,7 @@ export function ProfileCompletionCard({ completion, employeeId }: Props) {
             Complete my profile
             <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
           </Link>
+          )}
         </div>
       </div>
     </div>

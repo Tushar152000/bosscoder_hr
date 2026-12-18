@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import { Check, History, IdCard, Loader2, MapPin, PhoneCall, Smartphone, Users } from 'lucide-react';
 import { Field, INPUT_CLASS } from '@/components/forms/field';
 import { PhoneField } from '@/components/forms/phone-field';
+import { StateSelect } from '@/components/forms/state-select';
+import { IdentityDocuments, type IdDocument } from '@/components/employees/identity-documents';
 import { updateMyDetailsAction } from '@/app/(app)/profile/actions';
 import type { AddressFields, FamilyFields, PreviousEmploymentFields } from '@/types/employee';
 
@@ -26,9 +28,24 @@ export interface MyDetails {
 }
 
 /** The employee's own ID numbers, address, family and emergency contact. */
-export function MyDetailsForm({ employeeId, initial }: { employeeId: string; initial: MyDetails }) {
+/** "1234 5678 9012" while typing; spaces are stripped when saving. */
+const groupDigits = (v: string) => v.replace(/\D/g, '').slice(0, 12).replace(/(\d{4})(?=\d)/g, '$1 ');
+
+export function MyDetailsForm({
+  employeeId,
+  initial,
+  idDocs,
+}: {
+  employeeId: string;
+  initial: MyDetails;
+  idDocs: IdDocument[];
+}) {
   const router = useRouter();
-  const [d, setD] = useState<MyDetails>(initial);
+  const [d, setD] = useState<MyDetails>({
+    ...initial,
+    identity: { ...initial.identity, aadhaar: initial.identity.aadhaar ? groupDigits(initial.identity.aadhaar) : null },
+    uan: initial.uan ? groupDigits(initial.uan) : null,
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
   const [pending, start] = useTransition();
@@ -85,9 +102,9 @@ export function MyDetailsForm({ employeeId, initial }: { employeeId: string; ini
               className={INPUT_CLASS}
               inputMode="numeric"
               maxLength={14}
-              placeholder="12 digits"
+              placeholder="1234 5678 9012"
               value={d.identity.aadhaar ?? ''}
-              onChange={(e) => patch({ identity: { ...d.identity, aadhaar: e.target.value.replace(/[^\d ]/g, '') } })}
+              onChange={(e) => patch({ identity: { ...d.identity, aadhaar: groupDigits(e.target.value) } })}
             />
           </Field>
           <Field label="UAN" optional error={err('uan')}>
@@ -95,12 +112,12 @@ export function MyDetailsForm({ employeeId, initial }: { employeeId: string; ini
               className={INPUT_CLASS}
               inputMode="numeric"
               maxLength={14}
-              placeholder="12 digits"
+              placeholder="1234 5678 9012"
               value={d.uan ?? ''}
-              onChange={(e) => patch({ uan: e.target.value.replace(/[^\d ]/g, '') })}
+              onChange={(e) => patch({ uan: groupDigits(e.target.value) })}
             />
           </Field>
-          <Field label="Date of birth" error={err('dob')}>
+          <Field label="Date of birth" error={err('dob')} helpText="Used for your birthday wishes">
             <input
               type="date"
               className={INPUT_CLASS}
@@ -110,11 +127,13 @@ export function MyDetailsForm({ employeeId, initial }: { employeeId: string; ini
             />
           </Field>
         </div>
-        <p className="mt-3 text-[11.5px] text-slate-500">
-          Upload the card pictures on{' '}
-          <Link href={`/directory/${employeeId}`} className="font-medium text-[#0C447C] hover:underline">My profile</Link>
-          {' '}→ Identity.
-        </p>
+        <div id="id-documents" className="mt-5 scroll-mt-20 border-t border-slate-100 pt-4">
+          <p className="mb-1 text-[12px] font-medium text-slate-700">ID card photos</p>
+          <p className="mb-3 text-[11.5px] text-slate-500">
+            Clear photos or scans of your Aadhaar (both sides) and PAN card. They upload straight away — no need to press Save.
+          </p>
+          <IdentityDocuments employeeId={employeeId} docs={idDocs} canUpload />
+        </div>
       </Card>
 
       <Card id="address" icon={MapPin} title="Address">
@@ -294,7 +313,7 @@ function AddressInputs({
         <input className={INPUT_CLASS} value={value.city ?? ''} onChange={(e) => onChange('city', e.target.value)} />
       </Field>
       <Field label="State">
-        <input className={INPUT_CLASS} value={value.state ?? ''} onChange={(e) => onChange('state', e.target.value)} />
+        <StateSelect value={value.state} pincode={value.pincode} onChange={(v) => onChange('state', v)} />
       </Field>
       <Field label="Pincode" error={err(`${prefix}.pincode`)}>
         <input

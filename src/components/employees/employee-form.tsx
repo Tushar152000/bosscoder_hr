@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Field, INPUT_CLASS } from '@/components/forms/field';
+import { StateSelect } from '@/components/forms/state-select';
 import { PhoneField } from '@/components/forms/phone-field';
 import { SectionHeader } from '@/components/forms/section-header';
 import { DEPARTMENTS } from '@/lib/constants/departments';
@@ -540,7 +541,7 @@ function AddressFieldsInput({
         <input className={INPUT_CLASS} value={value.city ?? ''} onChange={(e) => onChange('city', e.target.value)} />
       </Field>
       <Field label="State" optional>
-        <input className={INPUT_CLASS} value={value.state ?? ''} onChange={(e) => onChange('state', e.target.value)} />
+        <StateSelect value={value.state} pincode={value.pincode} onChange={(v) => onChange('state', v)} />
       </Field>
       <Field label="Pincode" optional>
         <input className={INPUT_CLASS} value={value.pincode ?? ''} onChange={(e) => onChange('pincode', e.target.value)} />
