@@ -6,7 +6,7 @@
  * when the table is shown (not when uploaded): improving detection later
  * re-labels old months too.
  */
-import type { PayrollEmployeeRef } from '@/lib/payroll/types';
+import type { PayrollEmployeeRef, PayslipRecord } from '@/lib/payroll/types';
 
 /** What gets encrypted for one pay month. */
 export interface PayrollPayload {
@@ -256,4 +256,63 @@ export const formatINR = (n: number) =>
 export function toCsv(headers: string[], rows: string[][]): string {
   const cell = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   return [headers, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+}
+
+// ─── Payslips ─────────────────────────────────────────────────────────────────
+
+/** One person's row of a month, as stored (encrypted) in their payslip. */
+export function payslipRecord(
+  month: string,
+  headers: string[],
+  row: string[],
+  cols: PayrollColumns,
+  ref: PayrollEmployeeRef,
+): PayslipRecord {
+  const amount = (i: number) => (i >= 0 ? parseAmount(row[i] ?? '') : null);
+  return {
+    v: 1,
+    month,
+    employeeId: ref.employeeId,
+    employeeCode: ref.employeeCode,
+    name: ref.displayName,
+    headers,
+    values: headers.map((_, i) => row[i] ?? ''),
+    money: cols.money,
+    summary: { ctc: amount(cols.ctc), gross: amount(cols.gross), deductions: amount(cols.deductions), net: amount(cols.net) },
+  };
+}
+
+const DEDUCTION = /\bpf\b|provident|tax|tds|deduction|\besic?\b|lwf|loan|advance|recovery|insurance|\bnps\b|lop/i;
+/** Amounts shown for information, never added or subtracted: employer PF, an intern's invoice, the fixed salary. */
+const INFO_AMOUNT = /employer|invoice\s*amount|fixed\s*(salary|pay)|\bctc\b/i;
+
+/** Splits a payslip into earnings, deductions and plain details, for the breakdown view. */
+export function payslipBreakdown(rec: PayslipRecord) {
+  const cols = detectColumns(rec.headers, [rec.values]);
+  const summaryCols = new Set([cols.ctc, cols.gross, cols.net, cols.deductions]);
+  const hidden = new Set([cols.name, cols.email, cols.id]);
+  const money = new Set(rec.money);
+  const line = (i: number) => ({ label: rec.headers[i], value: parseAmount(rec.values[i]) ?? 0 });
+  const earnings: { label: string; value: number }[] = [];
+  const deductions: { label: string; value: number }[] = [];
+  const details: { label: string; value: string }[] = [];
+  rec.headers.forEach((h, i) => {
+    if (hidden.has(i) || summaryCols.has(i) || !h.trim()) return;
+    if (money.has(i)) {
+      const { value } = line(i);
+      if (!rec.values[i]?.trim() || value === 0) return; // not applicable / nothing this month
+      if (INFO_AMOUNT.test(h)) details.push({ label: h, value: formatINR(value) });
+      else (DEDUCTION.test(h) ? deductions : earnings).push(line(i));
+    } else if (rec.values[i]?.trim()) details.push({ label: h, value: rec.values[i] });
+  });
+  return { earnings, deductions, details };
+}
+
+/** ₹92k, ₹1.1L, ₹2.4Cr — for axis ticks. */
+export function compactINR(n: number): string {
+  const a = Math.abs(n);
+  if (a >= 1e7) return `₹${(n / 1e7).toFixed(1).replace(/\.0$/, '')}Cr`;
+  if (a >= 1e5) return `₹${(n / 1e5).toFixed(1).replace(/\.0$/, '')}L`;
+  if (a >= 1e3) return `₹${Math.round(n / 1e3)}k`;
+  return `₹${Math.round(n)}`;
 }

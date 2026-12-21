@@ -76,6 +76,98 @@ export interface PayrollEmployeeRef {
   displayName: string;
   email: string;
   department: string;
+  /** For preparing payroll in the dashboard (no salary data). */
+  designation?: string;
+  employmentType?: 'full-time' | 'intern' | 'contractor';
+  /** YYYY-MM-DD */
+  joiningDate?: string | null;
+  /** YYYY-MM-DD, set once they've left or are leaving. */
+  exitDate?: string | null;
+  status?: 'active' | 'on-notice' | 'left';
+}
+
+/** A month's payroll being prepared in the dashboard — ciphertext, like a run. */
+export interface PayrollDraftMeta {
+  month: string;
+  version: number;
+  updatedAt: number | null;
+  updatedByEmail: string;
+}
+
+export interface PayrollDraftBox extends PayrollDraftMeta {
+  box: SealedBox;
 }
 
 export const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+// ─── Payslips: one person's row, one month ───────────────────────────────────
+
+/** What a payslip box contains: one employee's row of one month's payroll. */
+export interface PayslipRecord {
+  v: 1;
+  month: string;
+  employeeId: string;
+  employeeCode: string | null;
+  name: string;
+  headers: string[];
+  values: string[];
+  /** Indexes into `headers` of the money columns. */
+  money: number[];
+  summary: { ctc: number | null; gross: number | null; deductions: number | null; net: number | null };
+}
+
+/** A payslip sealed to one employee's own payslip key; `keyId` names which key. */
+export interface SealedForEmployee extends SealedForMember {
+  keyId: string;
+}
+
+/** What an employee's browser sends when it sets up payslip access. */
+export interface PayslipKeyEnrolment {
+  credentialId: string;
+  prfSalt: string;
+  rpId: string;
+  publicKey: JsonWebKey;
+  /** Short hash of `publicKey` (same format as a safety code). */
+  keyId: string;
+  /** The employee's ECDH private key, sealed by their passkey's PRF output. */
+  sealedPrivateKey: SealedBox;
+}
+
+export interface PayslipKey extends PayslipKeyEnrolment {
+  uid: string;
+  employeeId: string;
+  email: string;
+  createdAt: number | null;
+}
+
+/** The public half HR's browser needs to seal a payslip for someone. */
+export interface PayslipKeyPublic {
+  uid: string;
+  employeeId: string;
+  publicKey: JsonWebKey;
+  keyId: string;
+}
+
+/** One person's records for one month, as sent by HR's browser on upload. */
+export interface PayslipUpload {
+  employeeId: string;
+  hrBox: SealedBox;
+  selfBox: SealedForEmployee | null;
+}
+
+export interface PayslipMonth {
+  month: string;
+  version: number;
+  uploadedAt: number | null;
+  hrBox?: SealedBox;
+  selfBox?: SealedForEmployee | null;
+}
+
+/** A month whose employee copy is missing or sealed to an old key — HR's browser re-seals it. */
+export interface StaleSelfSlip {
+  employeeId: string;
+  month: string;
+  version: number;
+  hrBox: SealedBox;
+  key: PayslipKeyPublic;
+}

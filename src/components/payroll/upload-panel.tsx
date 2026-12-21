@@ -1,8 +1,10 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { reloadIfStale } from '@/lib/payroll/stale-page';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
-import { CheckCircle2, CloudUpload, FileSpreadsheet, Lock, ShieldCheck, Trash2, UserX, X } from 'lucide-react';
+import { Check, CheckCircle2, CloudUpload, FileSpreadsheet, Lock, ShieldCheck, Trash2, UserX, Users, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useDialog } from '@/components/ui/modal';
 import { cn } from '@/lib/utils';
@@ -20,8 +22,8 @@ import {
   toTable,
   type PayrollPayload,
 } from '@/lib/payroll/csv';
-import { encryptRun, sha256Hex, VaultError } from '@/lib/payroll/vault-crypto';
-import { savePayrollRunAction } from '@/app/(app)/payroll/actions';
+import { sha256Hex, VaultError } from '@/lib/payroll/vault-crypto';
+import { saveMonth } from '@/lib/payroll/save-month';
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
@@ -38,7 +40,12 @@ interface Saved {
   fileName: string;
   sizeBytes: number;
   rows: number;
+  people: number;
+  shared: number;
 }
+
+type Stage = 'idle' | 'encrypting' | 'sealing' | 'saving';
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function UploadPanel({
   vaultKey,
@@ -60,7 +67,9 @@ export function UploadPanel({
   const [dragging, setDragging] = useState(false);
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [month, setMonth] = useState(defaultPayMonth());
-  const [stage, setStage] = useState<'idle' | 'encrypting' | 'saving'>('idle');
+  const [stage, setStage] = useState<Stage>('idle');
+  const [sealed, setSealed] = useState({ done: 0, total: 0 });
+  const [reading, setReading] = useState<string | null>(null);
   const [saved, setSaved] = useState<Saved | null>(null);
 
   const readFile = useCallback(async (file: File) => {
@@ -75,7 +84,9 @@ export function UploadPanel({
       toast.error('That file is larger than 5 MB — is it the right export?');
       return;
     }
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    setReading(file.name);
+    const [bytes] = await Promise.all([file.arrayBuffer().then((b) => new Uint8Array(b)), pause(750)]);
+    setReading(null);
     const { headers, rows } = toTable(parseCsv(new TextDecoder().decode(bytes)));
     if (headers.length < 2 || rows.length === 0) {
       toast.error("Couldn't find a table in that file", { description: 'Expected a header row and one row per employee.' });
@@ -125,7 +136,6 @@ export function UploadPanel({
       if (!ok) return;
     }
     try {
-      setStage('encrypting');
       const payload: PayrollPayload = {
         v: 1,
         fileName: parsed.fileName,
@@ -134,16 +144,32 @@ export function UploadPanel({
         headers: parsed.headers,
         rows: parsed.rows,
       };
-      const { box, sizeBytes } = await encryptRun(vaultKey, vaultId, month, payload);
-      setStage('saving');
-      const res = await savePayrollRunAction({ month, box, sizeBytes });
-      if (!res.ok) throw new Error(res.error);
-      setSaved({ month, version: res.data.version, fileName: parsed.fileName, sizeBytes, rows: parsed.rows.length });
+      const res = await saveMonth({
+        vaultKey,
+        vaultId,
+        month,
+        payload,
+        cols: analysis!.cols,
+        people: analysis!.matches
+          .map((ref, i) => (ref ? { ref, row: parsed.rows[i] } : null))
+          .filter((x): x is NonNullable<typeof x> => !!x),
+        onStage: setStage,
+        onSealed: (done, total) => setSealed({ done, total }),
+      });
+      setSaved({
+        month,
+        version: res.version,
+        fileName: parsed.fileName,
+        sizeBytes: res.sizeBytes,
+        rows: parsed.rows.length,
+        people: res.people,
+        shared: res.shared,
+      });
       setParsed(null);
       onSaved(month);
       toast.success(`${monthLabel(month)} encrypted and saved`);
     } catch (e) {
-      toast.error(e instanceof VaultError || e instanceof Error ? e.message : 'Saving failed.');
+      if (!reloadIfStale(e)) toast.error(e instanceof VaultError || e instanceof Error ? e.message : 'Saving failed.');
     } finally {
       setStage('idle');
     }
@@ -153,12 +179,18 @@ export function UploadPanel({
   if (saved && !parsed) {
     return (
       <div className="rounded-3xl border border-emerald-200 bg-white p-8 text-center">
-        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-500/30">
-          <ShieldCheck className="h-8 w-8" />
+        <span className="vault-pop relative mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-500/30">
+          <span className="absolute inset-0 animate-ping rounded-2xl bg-emerald-500/30 [animation-iteration-count:2]" />
+          <ShieldCheck className="relative h-8 w-8" />
         </span>
         <h3 className="mt-4 text-[20px] font-semibold text-slate-900">{monthLabel(saved.month)} is in the vault</h3>
         <p className="mt-1 text-[14px] text-slate-500">
           {saved.rows} rows · encrypted to {(saved.sizeBytes / 1024).toFixed(0)} KB of ciphertext · version {saved.version}
+        </p>
+        <p className="vault-rise mx-auto mt-3 inline-flex items-center gap-2 rounded-full bg-[#EBF3FE] px-3.5 py-1.5 text-[13px] text-[#0C447C] [animation-delay:200ms]">
+          <Users className="h-4 w-4" />
+          {saved.people} personal payslips created
+          {saved.shared > 0 ? ` · ${saved.shared} shared with employees` : ''}
         </p>
         <div className="mx-auto mt-5 flex max-w-[520px] items-start gap-3 rounded-xl bg-amber-50 p-4 text-left ring-1 ring-amber-200">
           <Trash2 className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
@@ -177,6 +209,20 @@ export function UploadPanel({
     );
   }
 
+  // ── Reading the file ──
+  if (reading) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-3xl border-2 border-sky-300 bg-sky-50/60 px-6 py-16 text-center">
+        <span className="vault-pop relative flex h-20 w-16 items-center justify-center overflow-hidden rounded-xl bg-white text-[#0C447C] shadow-md ring-1 ring-sky-200">
+          <FileSpreadsheet className="h-8 w-8" />
+          <span className="vault-scan absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-transparent via-sky-400/50 to-transparent" />
+        </span>
+        <p className="mt-4 text-[16px] font-semibold text-slate-900">Reading the file on this computer…</p>
+        <p className="mt-1 max-w-[420px] truncate text-[13px] text-slate-500">{reading}</p>
+      </div>
+    );
+  }
+
   // ── Drop zone ──
   if (!parsed || !analysis) {
     return (
@@ -187,7 +233,10 @@ export function UploadPanel({
             e.preventDefault();
             setDragging(true);
           }}
-          onDragLeave={() => setDragging(false)}
+          onDragLeave={(e) => {
+            // Only when the pointer leaves the zone itself, not one of its children.
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+          }}
           onDrop={onDrop}
           onClick={() => inputRef.current?.click()}
           role="button"
@@ -196,17 +245,27 @@ export function UploadPanel({
           className={cn(
             'group relative flex cursor-pointer flex-col items-center justify-center overflow-hidden rounded-3xl border-2 border-dashed px-6 py-16 text-center transition',
             dragging
-              ? 'scale-[1.01] border-sky-500 bg-sky-50'
+              ? 'vault-glow scale-[1.01] border-sky-500 bg-sky-50'
               : 'border-slate-300 bg-white hover:border-[#0C447C]/50 hover:bg-[#F8FAFC]',
           )}
         >
-          <span
-            className={cn(
-              'flex h-16 w-16 items-center justify-center rounded-2xl transition',
-              dragging ? 'bg-sky-500 text-white' : 'bg-[#EBF3FE] text-[#0C447C] group-hover:-translate-y-1',
+          <span className="relative flex h-16 w-16 items-center justify-center">
+            {dragging && (
+              <>
+                <span className="absolute -inset-3 animate-ping rounded-3xl bg-sky-400/20" />
+                <span className="absolute -inset-1.5 animate-ping rounded-2xl bg-sky-400/25 [animation-delay:300ms]" />
+              </>
             )}
-          >
-            <CloudUpload className="h-8 w-8" />
+            <span
+              className={cn(
+                'relative flex h-16 w-16 items-center justify-center rounded-2xl transition duration-300',
+                dragging
+                  ? 'animate-bounce bg-sky-500 text-white shadow-lg shadow-sky-500/40'
+                  : 'bg-[#EBF3FE] text-[#0C447C] group-hover:-translate-y-1',
+              )}
+            >
+              <CloudUpload className="h-8 w-8" />
+            </span>
           </span>
           <p className="mt-4 text-[17px] font-semibold text-slate-900">
             {dragging ? 'Drop to read it here, on this computer' : 'Drag the Razorpay payroll CSV here'}
@@ -250,6 +309,7 @@ export function UploadPanel({
   return (
     <div className="space-y-4">
       {dialog}
+      <SealingOverlay stage={stage} sealed={sealed} month={month} />
       <div className="rounded-2xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-start gap-4">
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
@@ -369,10 +429,8 @@ export function UploadPanel({
             Cancel
           </Button>
           <Button onClick={save} isLoading={stage !== 'idle'} className="min-w-[210px]">
-            {stage === 'encrypting' ? (
-              'Encrypting…'
-            ) : stage === 'saving' ? (
-              'Saving ciphertext…'
+            {stage !== 'idle' ? (
+              'Locking…'
             ) : (
               <>
                 <Lock className="h-4 w-4" /> Encrypt &amp; save {monthLabel(month)}
@@ -382,6 +440,69 @@ export function UploadPanel({
         </div>
       </div>
     </div>
+  );
+}
+
+/** Full-screen progress while a month is encrypted, split into payslips and saved. */
+export function SealingOverlay({ stage, sealed, month }: { stage: Stage; sealed: { done: number; total: number }; month: string }) {
+  const [noise, setNoise] = useState('');
+  useEffect(() => {
+    const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+    const t = setInterval(
+      () => setNoise(Array.from({ length: 44 }, () => abc[Math.floor(Math.random() * abc.length)]).join('')),
+      70,
+    );
+    return () => clearInterval(t);
+  }, []);
+  if (stage === 'idle') return null;
+  const order: Stage[] = ['encrypting', 'sealing', 'saving'];
+  const at = order.indexOf(stage);
+  const steps = [
+    { label: `Encrypting ${monthLabel(month)}`, sub: 'AES-256 in this browser tab' },
+    {
+      label: 'Creating personal payslips',
+      sub: sealed.total ? `${sealed.done} of ${sealed.total} people` : 'One locked record per person',
+    },
+    { label: 'Saving locked data', sub: 'Only ciphertext leaves this computer' },
+  ];
+  const pct = Math.round(((at + (stage === 'sealing' && sealed.total ? sealed.done / sealed.total : 0.5)) / order.length) * 100);
+  return createPortal(
+    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
+      <div className="vault-pop w-full max-w-[440px] rounded-3xl bg-white p-6 shadow-2xl ring-1 ring-slate-200">
+        <div className="flex items-center gap-3">
+          <span className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0C447C] text-white">
+            <span className="absolute inset-0 animate-ping rounded-2xl bg-[#0C447C]/25" />
+            <Lock className="relative h-6 w-6" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[16px] font-semibold text-slate-900">Locking payroll</p>
+            <p className="truncate font-mono text-[11.5px] text-slate-400">{noise}</p>
+          </div>
+        </div>
+        <div className="mt-5 h-2 overflow-hidden rounded-full bg-slate-100">
+          <div className="vault-stripes h-full rounded-full bg-[#0C447C] transition-all duration-300" style={{ width: `${pct}%` }} />
+        </div>
+        <ol className="mt-5 space-y-3">
+          {steps.map((s, i) => (
+            <li key={s.label} className="flex items-center gap-3">
+              <span
+                className={cn(
+                  'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold transition',
+                  i < at ? 'bg-emerald-500 text-white' : i === at ? 'bg-[#EBF3FE] text-[#0C447C] ring-2 ring-[#0C447C]/30' : 'bg-slate-100 text-slate-400',
+                )}
+              >
+                {i < at ? <Check className="vault-pop h-4 w-4" strokeWidth={3} /> : i + 1}
+              </span>
+              <div>
+                <p className={cn('text-[13.5px] font-medium', i > at ? 'text-slate-400' : 'text-slate-900')}>{s.label}</p>
+                <p className="text-[12px] text-slate-500">{s.sub}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>,
+    document.body,
   );
 }
 

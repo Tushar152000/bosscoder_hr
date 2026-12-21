@@ -9,13 +9,22 @@
  *   vault key (AES-256) ──AES-GCM──► each month's payroll
  *   printed recovery key ──HKDF──► a second copy of the vault key
  *
+ *   payslips (one person, one month), sealed twice:
+ *     vault key ──AES-GCM──► HR's copy
+ *     employee's own passkey key pair ◄──ECDH── HR's browser ──► the employee's copy
+ *
  * Every ciphertext carries "additional data" naming the vault, member and
  * month it belongs to, so a box copied onto another record fails to open.
  */
 import type {
   PayrollMember,
   PayrollMemberEnrolment,
+  PayslipKey,
+  PayslipKeyEnrolment,
+  PayslipKeyPublic,
+  PayslipRecord,
   SealedBox,
+  SealedForEmployee,
   SealedForMember,
 } from '@/lib/payroll/types';
 
@@ -104,6 +113,11 @@ const AAD = {
   memberVaultKey: (vaultId: string, uid: string) => `payroll|${vaultId}|member|${uid}|vault-key`,
   recovery: (vaultId: string) => `payroll|${vaultId}|recovery`,
   run: (vaultId: string, month: string) => `payroll|${vaultId}|run|${month}`,
+  draft: (vaultId: string, month: string) => `payroll|${vaultId}|draft|${month}`,
+  slipHr: (vaultId: string, employeeId: string, month: string) => `payroll|${vaultId}|slip|${employeeId}|${month}|hr`,
+  slipSelf: (vaultId: string, employeeId: string, month: string, keyId: string) =>
+    `payroll|${vaultId}|slip|${employeeId}|${month}|self|${keyId}`,
+  slipKeyPrivate: (vaultId: string, uid: string) => `payroll|${vaultId}|payslip-key|${uid}|private-key`,
 };
 
 async function seal(key: CryptoKey, plain: Bytes, aad: string): Promise<SealedBox> {
@@ -207,6 +221,7 @@ async function createPasskey(opts: {
   email: string;
   displayName: string;
   vaultId: string;
+  purpose?: 'vault' | 'payslips';
 }): Promise<{ credentialId: string; prfSalt: Bytes; secret: Bytes; rpId: string }> {
   if (!passkeysAvailable()) {
     throw new VaultError('unsupported', 'Passkeys need a current browser on an https page (or localhost).');
@@ -219,11 +234,14 @@ async function createPasskey(opts: {
         challenge: randomBytes(32),
         // No rp.id: the passkey belongs to this exact host, so no other
         // bosscoderacademy.com site can ask it for the same secret.
-        rp: { name: 'Bosscoder Payroll Vault' },
+        rp: { name: opts.purpose === 'payslips' ? 'Bosscoder Payslips' : 'Bosscoder Payroll Vault' },
         user: {
           id: randomBytes(16),
           name: opts.email,
-          displayName: `${opts.displayName} — payroll vault (${opts.vaultId})`,
+          displayName:
+            opts.purpose === 'payslips'
+              ? `${opts.displayName} — my payslips`
+              : `${opts.displayName} — payroll vault (${opts.vaultId})`,
         },
         pubKeyCredParams: [
           { type: 'public-key', alg: -7 },
@@ -441,12 +459,7 @@ const PAD = 4096;
 /** Firestore caps a document at 1 MiB; base64 adds a third. */
 const MAX_PADDED = 640 * 1024;
 
-export async function encryptRun(
-  vaultKey: CryptoKey,
-  vaultId: string,
-  month: string,
-  payload: unknown,
-): Promise<{ box: SealedBox; sizeBytes: number }> {
+async function sealPadded(key: CryptoKey, payload: unknown, aad: string): Promise<{ box: SealedBox; sizeBytes: number }> {
   const json = te.encode(JSON.stringify(payload));
   const total = Math.ceil((json.length + 4) / PAD) * PAD;
   if (total > MAX_PADDED) {
@@ -455,14 +468,200 @@ export async function encryptRun(
   const buf = new Uint8Array(total);
   new DataView(buf.buffer).setUint32(0, json.length);
   buf.set(json, 4);
-  const box = await seal(vaultKey, buf, AAD.run(vaultId, month));
+  const box = await seal(key, buf, aad);
   buf.fill(0);
   return { box, sizeBytes: total };
 }
 
-export async function decryptRun<T>(vaultKey: CryptoKey, vaultId: string, month: string, box: SealedBox): Promise<T> {
-  const buf = await open(vaultKey, box, AAD.run(vaultId, month));
+async function openPadded<T>(key: CryptoKey, box: SealedBox, aad: string): Promise<T> {
+  const buf = await open(key, box, aad);
   const len = new DataView(buf.buffer).getUint32(0);
   if (len > buf.length - 4) throw new VaultError('wrong-key', 'This month’s data is damaged.');
   return JSON.parse(td.decode(buf.subarray(4, 4 + len))) as T;
+}
+
+export function encryptRun(vaultKey: CryptoKey, vaultId: string, month: string, payload: unknown) {
+  return sealPadded(vaultKey, payload, AAD.run(vaultId, month));
+}
+
+export function decryptRun<T>(vaultKey: CryptoKey, vaultId: string, month: string, box: SealedBox): Promise<T> {
+  return openPadded<T>(vaultKey, box, AAD.run(vaultId, month));
+}
+
+/** A month's payroll being prepared — same vault key, its own label, so a draft can't pass for a finished month. */
+export function encryptDraft(vaultKey: CryptoKey, vaultId: string, month: string, payload: unknown) {
+  return sealPadded(vaultKey, payload, AAD.draft(vaultId, month));
+}
+
+export function decryptDraft<T>(vaultKey: CryptoKey, vaultId: string, month: string, box: SealedBox): Promise<T> {
+  return openPadded<T>(vaultKey, box, AAD.draft(vaultId, month));
+}
+
+// ─── Payslips ─────────────────────────────────────────────────────────────────
+
+/** Payslip boxes are padded to 1 KB steps so their size says little about the row. */
+const SLIP_PAD = 1024;
+const SLIP_MAX = 64 * 1024;
+
+function padJson(payload: unknown, step: number, max: number): Bytes {
+  const json = te.encode(JSON.stringify(payload));
+  const total = Math.ceil((json.length + 4) / step) * step;
+  if (total > max) throw new VaultError('too-large', 'One person’s payroll row is unusually large. Remove unused columns and try again.');
+  const buf = new Uint8Array(total);
+  new DataView(buf.buffer).setUint32(0, json.length);
+  buf.set(json, 4);
+  return buf;
+}
+
+function unpadJson<T>(buf: Bytes): T {
+  const len = new DataView(buf.buffer, buf.byteOffset).getUint32(0);
+  if (len > buf.length - 4) throw new VaultError('wrong-key', 'This payslip is damaged.');
+  return JSON.parse(td.decode(buf.subarray(4, 4 + len))) as T;
+}
+
+function checkRecord(rec: PayslipRecord, employeeId: string, month: string): PayslipRecord {
+  // The box opened, so it is authentic — but make sure it is the one we asked for.
+  if (rec?.v !== 1 || rec.employeeId !== employeeId || rec.month !== month) {
+    throw new VaultError('wrong-key', 'This payslip belongs to a different person or month.');
+  }
+  return rec;
+}
+
+/** HR's copy, sealed with the vault key. */
+export async function sealPayslipForHr(vaultKey: CryptoKey, vaultId: string, rec: PayslipRecord): Promise<SealedBox> {
+  const buf = padJson(rec, SLIP_PAD, SLIP_MAX);
+  try {
+    return await seal(vaultKey, buf, AAD.slipHr(vaultId, rec.employeeId, rec.month));
+  } finally {
+    buf.fill(0);
+  }
+}
+
+export async function openPayslipForHr(
+  vaultKey: CryptoKey,
+  vaultId: string,
+  employeeId: string,
+  month: string,
+  box: SealedBox,
+): Promise<PayslipRecord> {
+  const buf = await open(vaultKey, box, AAD.slipHr(vaultId, employeeId, month));
+  try {
+    return checkRecord(unpadJson<PayslipRecord>(buf), employeeId, month);
+  } finally {
+    buf.fill(0);
+  }
+}
+
+/**
+ * The employee's copy: sealed in HR's browser to the employee's own public key,
+ * so only their passkey can open it. Refuses a key whose id doesn't match its
+ * public key — the server can't relabel one key as another.
+ */
+export async function sealPayslipForEmployee(
+  rec: PayslipRecord,
+  key: PayslipKeyPublic,
+  vaultId: string,
+): Promise<SealedForEmployee> {
+  if (key.employeeId !== rec.employeeId) throw new VaultError('key-mismatch', 'That payslip key belongs to someone else.');
+  if ((await safetyCodeFor(key.publicKey)) !== key.keyId) {
+    throw new VaultError('key-mismatch', 'A payslip key failed its check — not sharing with it.');
+  }
+  const eph = (await subtle().generateKey(ECDH, true, ['deriveBits'])) as CryptoKeyPair;
+  const theirs = await subtle().importKey('jwk', publicJwk(key.publicKey), ECDH, false, []);
+  const shared = new Uint8Array(await subtle().deriveBits({ name: 'ECDH', public: theirs }, eph.privateKey, 256));
+  const boxKey = await hkdfAesKey(shared, 'payslip', ['encrypt']);
+  shared.fill(0);
+  const buf = padJson(rec, SLIP_PAD, SLIP_MAX);
+  try {
+    const box = await seal(boxKey, buf, AAD.slipSelf(vaultId, rec.employeeId, rec.month, key.keyId));
+    return { ...box, epk: publicJwk(await subtle().exportKey('jwk', eph.publicKey)), keyId: key.keyId };
+  } finally {
+    buf.fill(0);
+  }
+}
+
+/** Sets up an employee's payslip key: a passkey (one or two touches) and a fresh key pair sealed by it. */
+export async function enrolPayslipKey(opts: {
+  vaultId: string;
+  uid: string;
+  email: string;
+  displayName: string;
+}): Promise<PayslipKeyEnrolment> {
+  const pk = await createPasskey({ ...opts, purpose: 'payslips' });
+  try {
+    const keys = await payslipKeysFromSecret(pk.secret, opts.vaultId, opts.uid);
+    return { credentialId: pk.credentialId, prfSalt: toB64(pk.prfSalt), rpId: pk.rpId, ...keys };
+  } finally {
+    pk.secret.fill(0);
+  }
+}
+
+export async function payslipKeysFromSecret(
+  secret: Bytes,
+  vaultId: string,
+  uid: string,
+): Promise<Pick<PayslipKeyEnrolment, 'publicKey' | 'keyId' | 'sealedPrivateKey'>> {
+  const wrapKey = await hkdfAesKey(secret, 'payslip-private-key', ['encrypt']);
+  const pair = (await subtle().generateKey(ECDH, true, ['deriveBits'])) as CryptoKeyPair;
+  const pkcs8 = new Uint8Array(await subtle().exportKey('pkcs8', pair.privateKey));
+  const publicKey = publicJwk(await subtle().exportKey('jwk', pair.publicKey));
+  const sealedPrivateKey = await seal(wrapKey, pkcs8, AAD.slipKeyPrivate(vaultId, uid));
+  pkcs8.fill(0);
+  return { publicKey, keyId: await safetyCodeFor(publicKey), sealedPrivateKey };
+}
+
+/** The employee's fingerprint step: returns their private key (non-extractable) for opening payslips. */
+export async function openPayslipKey(key: PayslipKey, vaultId: string): Promise<CryptoKey> {
+  if (key.rpId !== location.hostname) {
+    throw new VaultError('wrong-site', `Your payslip passkey was made on ${key.rpId}. Open your payslips there, or set up access again here.`);
+  }
+  const secret = await evaluatePasskey(key.credentialId, fromB64(key.prfSalt));
+  try {
+    return await openPayslipKeyWithSecret(key, secret, vaultId);
+  } finally {
+    secret.fill(0);
+  }
+}
+
+/**
+ * Opens the private key and checks it belongs to the public key on record. A
+ * mismatch means someone replaced the record (payslips HR shared since then
+ * were sealed to their key, not yours) — say so loudly.
+ */
+export async function openPayslipKeyWithSecret(
+  key: Pick<PayslipKey, 'uid' | 'publicKey' | 'sealedPrivateKey'>,
+  secret: Bytes,
+  vaultId: string,
+): Promise<CryptoKey> {
+  const wrapKey = await hkdfAesKey(secret, 'payslip-private-key', ['decrypt']);
+  const pkcs8 = await open(wrapKey, key.sealedPrivateKey, AAD.slipKeyPrivate(vaultId, key.uid));
+  try {
+    const probe = await subtle().importKey('pkcs8', pkcs8, ECDH, true, ['deriveBits']);
+    const jwk = await subtle().exportKey('jwk', probe);
+    if (jwk.x !== key.publicKey.x || jwk.y !== key.publicKey.y) {
+      throw new VaultError('key-mismatch', 'Your payslip key on record was changed by someone else. Tell HR straight away.');
+    }
+    return await subtle().importKey('pkcs8', pkcs8, ECDH, false, ['deriveBits']);
+  } finally {
+    pkcs8.fill(0);
+  }
+}
+
+export async function openPayslipForEmployee(
+  privateKey: CryptoKey,
+  vaultId: string,
+  employeeId: string,
+  month: string,
+  box: SealedForEmployee,
+): Promise<PayslipRecord> {
+  const epk = await subtle().importKey('jwk', publicJwk(box.epk), ECDH, false, []);
+  const shared = new Uint8Array(await subtle().deriveBits({ name: 'ECDH', public: epk }, privateKey, 256));
+  const boxKey = await hkdfAesKey(shared, 'payslip', ['decrypt']);
+  shared.fill(0);
+  const buf = await open(boxKey, box, AAD.slipSelf(vaultId, employeeId, month, box.keyId));
+  try {
+    return checkRecord(unpadJson<PayslipRecord>(buf), employeeId, month);
+  } finally {
+    buf.fill(0);
+  }
 }

@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { CurrentUser } from '@/lib/auth/session';
 
 /**
@@ -34,4 +35,46 @@ export function payrollAllowedEmails(): string[] {
 export function canUsePayroll(user: Pick<CurrentUser, 'email'> | null | undefined): boolean {
   if (!user?.email) return false;
   return payrollAllowedEmails().includes(user.email.toLowerCase());
+}
+
+/**
+ * Who can open "My payslips": PAYSLIPS_ALLOWED_EMAILS, comma-separated, or "*"
+ * for every employee. Unset means the page is off.
+ */
+export function payslipsEnabledFor(user: Pick<CurrentUser, 'email'> | null | undefined): boolean {
+  if (!user?.email || !payslipCertSecret()) return false;
+  const raw = (process.env.PAYSLIPS_ALLOWED_EMAILS ?? '').trim();
+  if (raw === '*') return true;
+  return raw
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(user.email.toLowerCase());
+}
+
+/**
+ * Signs each employee's payslip key when they register it through the app.
+ * A key written straight into the database (without this secret) carries no
+ * valid signature, so HR's browser is never handed it to share payslips with.
+ */
+function payslipCertSecret(): string | null {
+  const s = process.env.PAYSLIP_KEY_SECRET?.trim();
+  return s && s.length >= 32 ? s : null;
+}
+
+export function certifyPayslipKey(k: { vaultId: string; uid: string; employeeId: string; publicKey: JsonWebKey; keyId: string }): string {
+  const secret = payslipCertSecret();
+  if (!secret) throw new Error('PAYSLIPS_OFF');
+  return createHmac('sha256', secret)
+    .update(['payslip-key/v1', k.vaultId, k.uid, k.employeeId, k.publicKey.x, k.publicKey.y, k.keyId].join('|'))
+    .digest('hex');
+}
+
+export function payslipKeyCertValid(
+  k: { vaultId: string; uid: string; employeeId: string; publicKey: JsonWebKey; keyId: string },
+  cert: string,
+): boolean {
+  if (!payslipCertSecret() || !/^[0-9a-f]{64}$/.test(cert)) return false;
+  const want = Buffer.from(certifyPayslipKey(k), 'hex');
+  return timingSafeEqual(want, Buffer.from(cert, 'hex'));
 }

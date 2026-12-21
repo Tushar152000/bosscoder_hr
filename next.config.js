@@ -47,13 +47,14 @@ const nextConfig = {
           },
         ],
       },
-      {
-        source: '/payroll',
+      // Pages that decrypt salaries in the browser: payroll (HR) and payslips (each employee).
+      ...['/payroll', '/payslips'].map((source) => ({
+        source,
         headers: [
           { key: 'Content-Security-Policy', value: PAYROLL_CSP },
           { key: 'Cache-Control', value: 'no-store' },
         ],
-      },
+      })),
     ];
   },
 };

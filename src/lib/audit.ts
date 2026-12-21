@@ -1,6 +1,7 @@
 import 'server-only';
 import { adminDb, FieldValue } from '@/lib/firebase/admin';
 import { HR } from '@/lib/firebase/collections';
+import { isDevTestAccount } from '@/lib/auth/dev-test-accounts';
 
 export type AuditAction =
   | 'auth.login'
@@ -40,8 +41,13 @@ export type AuditAction =
   | 'payroll.member_recover'
   | 'payroll.recovery_rotate'
   | 'payroll.upload'
+  | 'payroll.draft_save'
   | 'payroll.view'
-  | 'payroll.delete';
+  | 'payroll.view_person'
+  | 'payroll.payslips_share'
+  | 'payroll.delete'
+  | 'payslip.key_register'
+  | 'payslip.view';
 
 export interface AuditEntry {
   actorUid: string;
@@ -52,6 +58,11 @@ export interface AuditEntry {
 }
 
 export async function writeAuditLog(entry: AuditEntry): Promise<void> {
+  // Local-only test logins leave no trace in the shared (production) database.
+  if (isDevTestAccount(entry.actorEmail)) {
+    console.info('[audit:dev-test-account]', entry.action, entry.resource?.type, entry.resource?.id);
+    return;
+  }
   await adminDb.collection(HR.auditLogs).add({
     ...entry,
     metadata: entry.metadata ?? {},

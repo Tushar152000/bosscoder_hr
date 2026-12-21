@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { adminAuth } from '@/lib/firebase/admin';
 import type { Permission, Role } from '@/lib/auth/roles';
 import { SESSION_COOKIE, SESSION_MAX_AGE_MS } from '@/lib/auth/cookie';
+import { DEV_TEST_PERMISSIONS, DEV_TEST_ROLES, isDevTestAccount } from '@/lib/auth/dev-test-accounts';
 
 export { SESSION_COOKIE, SESSION_MAX_AGE_MS };
 
@@ -47,8 +48,9 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Cur
       if (lastRevocationCheck.size > 5000) lastRevocationCheck.clear();
       lastRevocationCheck.set(decoded.uid, now);
     }
-    const roles = (decoded.roles as Role[] | undefined) ?? [];
-    const permissions = (decoded.perms as Permission[] | undefined) ?? [];
+    const testAccount = isDevTestAccount(decoded.email);
+    const roles = testAccount ? DEV_TEST_ROLES : ((decoded.roles as Role[] | undefined) ?? []);
+    const permissions = testAccount ? DEV_TEST_PERMISSIONS : ((decoded.perms as Permission[] | undefined) ?? []);
     return {
       uid: decoded.uid,
       email: decoded.email ?? '',

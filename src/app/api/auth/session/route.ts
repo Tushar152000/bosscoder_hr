@@ -6,6 +6,7 @@ import { SESSION_COOKIE, SESSION_MAX_AGE_MS } from '@/lib/auth/cookie';
 import { createSessionCookie } from '@/lib/auth/session';
 import { writeAuditLog } from '@/lib/audit';
 import { checkSignInAllowed } from '@/lib/auth/sign-in-gate';
+import { isDevTestAccount } from '@/lib/auth/dev-test-accounts';
 
 export const runtime = 'nodejs';
 
@@ -49,6 +50,20 @@ export async function POST(req: NextRequest) {
       { error: 'Email domain not permitted for this portal' },
       { status: 403 }
     );
+  }
+
+  // Local-only test login: no employee record, and nothing written to Firestore
+  // (no hr_users record, no claims, no audit entry). See dev-test-accounts.ts.
+  if (isDevTestAccount(decoded.email)) {
+    const res = NextResponse.json({ ok: true, needsRefresh: false });
+    res.cookies.set(SESSION_COOKIE, await createSessionCookie(idToken), {
+      httpOnly: true,
+      secure: false,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: SESSION_MAX_AGE_MS / 1000,
+    });
+    return res;
   }
 
   // Only people HR has set up may sign in (checked on both phases, so the

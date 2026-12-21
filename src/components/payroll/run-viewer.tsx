@@ -17,10 +17,12 @@ import {
   Trash2,
   UploadCloud,
   UserX,
+  PencilLine,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useDialog } from '@/components/ui/modal';
 import { cn } from '@/lib/utils';
+import { nextMonth } from '@/lib/payroll/prepare';
 import type { PayrollEmployeeRef, PayrollRunMeta } from '@/lib/payroll/types';
 import {
   buildMatcher,
@@ -36,6 +38,7 @@ import {
 } from '@/lib/payroll/csv';
 import { decryptRun } from '@/lib/payroll/vault-crypto';
 import { deletePayrollRunAction, getPayrollRunAction } from '@/app/(app)/payroll/actions';
+import { PersonSalaryPanel } from './person-salary';
 
 type Loaded = { status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; payload: PayrollPayload };
 
@@ -47,6 +50,7 @@ export function RunViewer({
   selected,
   onSelect,
   onUploadClick,
+  onPrepare,
 }: {
   vaultKey: CryptoKey;
   vaultId: string;
@@ -55,9 +59,11 @@ export function RunViewer({
   selected: string | null;
   onSelect: (month: string) => void;
   onUploadClick: () => void;
+  onPrepare: (month: string) => void;
 }) {
   const router = useRouter();
   const { confirm, dialog } = useDialog();
+  const [person, setPerson] = useState<PayrollEmployeeRef | null>(null);
   // Decrypted months live only in this component's memory and vanish on lock.
   const [cache, setCache] = useState<Record<string, Loaded>>({});
   const requested = useRef(new Set<string>());
@@ -90,7 +96,7 @@ export function RunViewer({
       <div className="rounded-3xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
         <CalendarDays className="mx-auto h-10 w-10 text-slate-300" />
         <p className="mt-3 text-[16px] font-semibold text-slate-900">No payroll in the vault yet</p>
-        <p className="mt-1 text-[13px] text-slate-500">Upload the first month&apos;s Razorpay CSV to see it here.</p>
+        <p className="mt-1 text-[13px] text-slate-500">Prepare a month in Prepare payroll, or upload a payroll CSV, to see it here.</p>
         <Button className="mt-5" onClick={onUploadClick}>
           <UploadCloud className="h-4 w-4" /> Upload CSV
         </Button>
@@ -156,7 +162,12 @@ export function RunViewer({
             previousMonth={hasPrev ? prevMonth : null}
             directory={directory}
             onDelete={remove}
+            onPerson={setPerson}
+            onPrepare={onPrepare}
           />
+        )}
+        {person && (
+          <PersonSalaryPanel person={person} vaultKey={vaultKey} vaultId={vaultId} onClose={() => setPerson(null)} />
         )}
       </div>
     </div>
@@ -170,6 +181,8 @@ function RunTable({
   previousMonth: prevMonth,
   directory,
   onDelete,
+  onPerson,
+  onPrepare,
 }: {
   month: string;
   payload: PayrollPayload;
@@ -177,6 +190,8 @@ function RunTable({
   previousMonth: string | null;
   directory: PayrollEmployeeRef[];
   onDelete: () => void;
+  onPerson: (ref: PayrollEmployeeRef) => void;
+  onPrepare: (month: string) => void;
 }) {
   const [query, setQuery] = useState('');
   const [reveal, setReveal] = useState(false);
@@ -292,8 +307,11 @@ function RunTable({
           <Button variant="secondary" size="sm" onClick={() => setAllColumns((v) => !v)}>
             {allColumns ? 'Key columns' : `All ${headers.length} columns`}
           </Button>
-          <Button variant="secondary" size="sm" onClick={download} title="Download as a plain CSV">
-            <Download className="h-3.5 w-3.5" />
+          <Button variant="secondary" size="sm" onClick={download} title="Download this month's sheet as a plain CSV">
+            <Download className="h-3.5 w-3.5" /> Download sheet
+          </Button>
+          <Button size="sm" onClick={() => onPrepare(nextMonth(month))} title="LOP, incentive, referral, advance and more">
+            <PencilLine className="h-3.5 w-3.5" /> Prepare {monthLabel(nextMonth(month))} payroll
           </Button>
           <Button variant="danger" size="sm" onClick={onDelete} title="Delete this month">
             <Trash2 className="h-3.5 w-3.5" />
@@ -333,8 +351,15 @@ function RunTable({
                 const now = parseAmount(r[primary]);
                 const change = before !== undefined && now !== null ? now - before : null;
                 return (
-                  <tr key={i} className="border-t border-slate-100 hover:bg-slate-50/70">
-                    <td className="px-3 py-2" title={ref ? `${ref.displayName} · ${ref.department}` : 'Not in the directory'}>
+                  <tr
+                    key={i}
+                    onClick={ref ? () => onPerson(ref) : undefined}
+                    className={cn('border-t border-slate-100 hover:bg-slate-50/70', ref && 'cursor-pointer')}
+                  >
+                    <td
+                      className="px-3 py-2"
+                      title={ref ? `${ref.displayName} · ${ref.department} — click for salary history` : 'Not in the directory'}
+                    >
                       {ref ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : <UserX className="h-4 w-4 text-amber-500" />}
                     </td>
                     {shownCols.map((c) => (

@@ -406,3 +406,48 @@ a,
 @media (prefers-reduced-motion: reduce) {
   .occasion-float { animation: none; }
 }
+
+/* ── Payroll upload animations ─────────────────────────────────────────────── */
+@keyframes vault-scan {
+  0% { transform: translateY(-100%); opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(260%); opacity: 0; }
+}
+@keyframes vault-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+@keyframes vault-rise {
+  0% { transform: translateY(10px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes vault-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.35); }
+  50% { box-shadow: 0 0 0 10px rgba(14, 165, 233, 0); }
+}
+@keyframes vault-stripes {
+  from { background-position: 0 0; }
+  to { background-position: 28px 0; }
+}
+.vault-scan { animation: vault-scan 1.1s ease-in-out infinite; }
+.vault-pop { animation: vault-pop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.vault-rise { animation: vault-rise 0.35s ease-out both; }
+.vault-glow { animation: vault-glow 1.4s ease-out infinite; }
+.vault-stripes {
+  background-image: linear-gradient(135deg, rgba(255,255,255,0.28) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.28) 50%, rgba(255,255,255,0.28) 75%, transparent 75%);
+  background-size: 28px 28px;
+  animation: vault-stripes 0.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vault-scan, .vault-pop, .vault-rise, .vault-glow, .vault-stripes { animation: none; }
+}
+
+/* ── Payslip printing: only the payslip documents go to paper / PDF ─────────── */
+@media print {
+  body.print-payslips > *:not(.payslip-print-root) { display: none !important; }
+  body.print-payslips .payslip-print-root { display: block !important; position: static !important; }
+  .payslip-page { break-after: page; box-shadow: none !important; border: none !important; margin: 0 !important; }
+  .payslip-page:last-child { break-after: auto; }
+}

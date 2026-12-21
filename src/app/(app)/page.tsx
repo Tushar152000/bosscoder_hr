@@ -1,4 +1,4 @@
-import { Users, TrendingUp, PieChart, Mail, FileText, Megaphone, CalendarCheck, UserPlus, UserRound, MessageCircleQuestion } from "lucide-react";
+import { Users, TrendingUp, PieChart, Mail, FileText, Megaphone, CalendarCheck, UserPlus, UserRound, MessageCircleQuestion, Vault, Wallet } from "lucide-react";
 import { requireUser } from "@/lib/auth/guard";
 import { isPrivileged } from "@/lib/auth/roles";
 import {
@@ -8,6 +8,8 @@ import {
 } from "@/lib/firestore/employees";
 import { displayPhotoURL, getHrUser } from "@/lib/firestore/users";
 import { canAccessAttendance } from "@/lib/attendance/access";
+import { canUsePayroll, payslipsEnabledFor } from "@/lib/payroll/config";
+import { requestIsMobile } from "@/lib/payroll/device-server";
 import { getUpcomingBirthdays } from "@/lib/birthday";
 import { initials } from "@/lib/utils";
 import { colorForName } from "@/lib/directory/colors";
@@ -145,6 +147,22 @@ export default async function HomePage({
       node: <QuickCard href="/" icon={Mail} iconBg="#F1EFE8" iconColor="#5F5E5A"
         title="Bosscoder newsletter" description="Company updates and stories" comingSoon />,
     },
+    // An employee's own payslips, opened with their own fingerprint.
+    ...(me && payslipsEnabledFor(user)
+      ? [{
+          key: "payslips",
+          node: <QuickCard href="/payslips" icon={Wallet} iconBg="#E1F5EE" iconColor="#0F6E56"
+            title="My Pay" description="Payslips, salary graph and compensation — opened with your fingerprint" />,
+        }]
+      : []),
+    // Only for people on PAYROLL_ALLOWED_EMAILS, and only on a laptop/desktop; salaries still need their passkey to open.
+    ...(canUsePayroll(user) && !(await requestIsMobile())
+      ? [{
+          key: "payroll",
+          node: <QuickCard href="/payroll" icon={Vault} iconBg="#E6F1FB" iconColor="#0C447C"
+            title="Payroll" description="Prepare monthly payroll and payslips — laptop only, unlocked by your fingerprint" />,
+        }]
+      : []),
     ...(canManageOffers
       ? [{
           key: "letters",

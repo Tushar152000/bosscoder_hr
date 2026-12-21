@@ -2,12 +2,18 @@ import 'server-only';
 import { adminDb, FieldValue } from '@/lib/firebase/admin';
 import { HR } from '@/lib/firebase/collections';
 import type {
+  PayrollDraftBox,
   PayrollMember,
   PayrollMemberEnrolment,
   PayrollRun,
   PayrollRunMeta,
   PayrollVault,
+  PayslipKey,
+  PayslipKeyEnrolment,
+  PayslipMonth,
+  PayslipUpload,
   SealedBox,
+  SealedForEmployee,
   SealedForMember,
 } from '@/lib/payroll/types';
 
@@ -17,10 +23,20 @@ import type {
  *   hr_payroll_vaults/{vaultId}                 keyCheck, recovery box, createdBy
  *   hr_payroll_vaults/{vaultId}/members/{uid}   passkey id, public key, sealed private key, sealed vault key
  *   hr_payroll_vaults/{vaultId}/runs/{YYYY-MM}  one sealed box per pay month
+ *   hr_payroll_vaults/{vaultId}/drafts/{YYYY-MM}
+ *                                               a month being prepared in the dashboard (sealed)
+ *   hr_payroll_vaults/{vaultId}/employees/{employeeId}/months/{YYYY-MM}
+ *                                               that person's row: HR copy + their own copy
+ *   hr_payroll_vaults/{vaultId}/payslipKeys/{uid}
+ *                                               an employee's payslip passkey + public key
  */
 const vaultRef = (vaultId: string) => adminDb.collection(HR.payrollVaults).doc(vaultId);
 const membersCol = (vaultId: string) => vaultRef(vaultId).collection('members');
 const runsCol = (vaultId: string) => vaultRef(vaultId).collection('runs');
+const draftsCol = (vaultId: string) => vaultRef(vaultId).collection('drafts');
+const slipMonthsCol = (vaultId: string, employeeId: string) =>
+  vaultRef(vaultId).collection('employees').doc(employeeId).collection('months');
+const payslipKeysCol = (vaultId: string) => vaultRef(vaultId).collection('payslipKeys');
 
 type Data = FirebaseFirestore.DocumentData;
 
@@ -225,29 +241,201 @@ export async function removeMember(vaultId: string, targetUid: string): Promise<
   });
 }
 
+/**
+ * Saves a month and, in the same transaction, each person's records for it.
+ * People in the previous upload of this month but not in this one lose theirs.
+ */
 export async function saveRun(
   vaultId: string,
   month: string,
   box: SealedBox,
   sizeBytes: number,
   by: Who,
+  slips: PayslipUpload[] = [],
 ): Promise<number> {
   return adminDb.runTransaction(async (tx) => {
     const ref = runsCol(vaultId).doc(month);
     const snap = await tx.get(ref);
-    const version = (snap.exists ? (snap.data()!.version ?? 1) : 0) + 1;
+    const prev = snap.exists ? snap.data()! : null;
+    const version = (prev ? (prev.version ?? 1) : 0) + 1;
+    const ids = slips.map((s) => s.employeeId);
     tx.set(ref, {
       box,
       sizeBytes,
       version,
+      slipEmployeeIds: ids,
       uploadedByEmail: by.email,
       uploadedByUid: by.uid,
       uploadedAt: FieldValue.serverTimestamp(),
     });
+    for (const s of slips) {
+      tx.set(slipMonthsCol(vaultId, s.employeeId).doc(month), {
+        hrBox: s.hrBox,
+        selfBox: s.selfBox,
+        version,
+        uploadedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    const keep = new Set(ids);
+    for (const old of (prev?.slipEmployeeIds as string[] | undefined) ?? []) {
+      if (!keep.has(old)) tx.delete(slipMonthsCol(vaultId, old).doc(month));
+    }
     return version;
   });
 }
 
 export async function deleteRun(vaultId: string, month: string): Promise<void> {
-  await runsCol(vaultId).doc(month).delete();
+  await adminDb.runTransaction(async (tx) => {
+    const ref = runsCol(vaultId).doc(month);
+    const snap = await tx.get(ref);
+    for (const id of (snap.get('slipEmployeeIds') as string[] | undefined) ?? []) {
+      tx.delete(slipMonthsCol(vaultId, id).doc(month));
+    }
+    tx.delete(ref);
+  });
+}
+
+// ─── Drafts: a month being prepared ───────────────────────────────────────────
+
+function toDraft(month: string, d: Data): PayrollDraftBox {
+  return { month, box: d.box, version: d.version ?? 1, updatedAt: ms(d.updatedAt), updatedByEmail: d.updatedByEmail ?? '' };
+}
+
+export async function getDraft(vaultId: string, month: string): Promise<PayrollDraftBox | null> {
+  const snap = await draftsCol(vaultId).doc(month).get();
+  return snap.exists ? toDraft(month, snap.data()!) : null;
+}
+
+/** The latest draft before this month — fixed pay, PF and TDS carry forward from it. */
+export async function getDraftBefore(vaultId: string, month: string): Promise<PayrollDraftBox | null> {
+  // One doc per month, so listing the ids is cheap — and needs no composite index.
+  const ids = (await draftsCol(vaultId).listDocuments()).map((d) => d.id).filter((id) => id < month).sort();
+  const latest = ids.at(-1);
+  return latest ? getDraft(vaultId, latest) : null;
+}
+
+/** Saves a draft only if nobody saved over the version the caller started from. */
+export async function putDraft(
+  vaultId: string,
+  month: string,
+  box: SealedBox,
+  sizeBytes: number,
+  expectedVersion: number,
+  by: Who,
+): Promise<number> {
+  return adminDb.runTransaction(async (tx) => {
+    const ref = draftsCol(vaultId).doc(month);
+    const snap = await tx.get(ref);
+    const current = snap.exists ? (snap.get('version') as number) ?? 1 : 0;
+    if (current !== expectedVersion) throw new Error('DRAFT_CHANGED');
+    tx.set(ref, {
+      box,
+      sizeBytes,
+      version: current + 1,
+      updatedByEmail: by.email,
+      updatedByUid: by.uid,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return current + 1;
+  });
+}
+
+// ─── Payslips ─────────────────────────────────────────────────────────────────
+
+function toSlip(month: string, d: Data, part: 'hr' | 'self' | 'meta'): PayslipMonth {
+  return {
+    month,
+    version: d.version ?? 1,
+    uploadedAt: ms(d.uploadedAt),
+    ...(part === 'hr' ? { hrBox: d.hrBox } : {}),
+    ...(part === 'self' ? { selfBox: d.selfBox ?? null } : {}),
+  };
+}
+
+/** One person's months, oldest first. `part` picks which copy comes back (never both). */
+export async function listSlips(vaultId: string, employeeId: string, part: 'hr' | 'self'): Promise<PayslipMonth[]> {
+  const snap = await slipMonthsCol(vaultId, employeeId).get();
+  return snap.docs.map((d) => toSlip(d.id, d.data(), part)).sort((a, b) => a.month.localeCompare(b.month));
+}
+
+/** Months (with HR's copy) whose employee copy is missing or sealed to another key. */
+export async function listSlipsNeedingKey(
+  vaultId: string,
+  employeeId: string,
+  keyId: string,
+): Promise<{ month: string; version: number; hrBox: SealedBox }[]> {
+  const snap = await slipMonthsCol(vaultId, employeeId).get();
+  return snap.docs
+    .filter((d) => (d.get('selfBox') as SealedForEmployee | null)?.keyId !== keyId)
+    .map((d) => ({ month: d.id, version: d.get('version') ?? 1, hrBox: d.get('hrBox') as SealedBox }));
+}
+
+/** Stores re-sealed employee copies; skips any month re-uploaded since HR's browser read it. */
+export async function putSelfBoxes(
+  vaultId: string,
+  updates: { employeeId: string; month: string; version: number; selfBox: SealedForEmployee }[],
+): Promise<number> {
+  let written = 0;
+  for (let i = 0; i < updates.length; i += 200) {
+    const chunk = updates.slice(i, i + 200);
+    written += await adminDb.runTransaction(async (tx) => {
+      const refs = chunk.map((u) => slipMonthsCol(vaultId, u.employeeId).doc(u.month));
+      const snaps = await tx.getAll(...refs);
+      let n = 0;
+      snaps.forEach((snap, j) => {
+        if (snap.exists && (snap.get('version') ?? 1) === chunk[j].version) {
+          tx.update(refs[j], { selfBox: chunk[j].selfBox });
+          n++;
+        }
+      });
+      return n;
+    });
+  }
+  return written;
+}
+
+function toPayslipKey(uid: string, d: Data): PayslipKey {
+  return {
+    uid,
+    employeeId: d.employeeId,
+    email: d.email ?? '',
+    credentialId: d.credentialId,
+    prfSalt: d.prfSalt,
+    rpId: d.rpId,
+    publicKey: d.publicKey,
+    keyId: d.keyId,
+    sealedPrivateKey: d.sealedPrivateKey,
+    createdAt: ms(d.createdAt),
+  };
+}
+
+export async function getPayslipKey(vaultId: string, uid: string): Promise<(PayslipKey & { cert: string }) | null> {
+  const snap = await payslipKeysCol(vaultId).doc(uid).get();
+  return snap.exists ? { ...toPayslipKey(uid, snap.data()!), cert: snap.get('cert') ?? '' } : null;
+}
+
+export async function listPayslipKeys(vaultId: string): Promise<(PayslipKey & { cert: string })[]> {
+  const snap = await payslipKeysCol(vaultId).get();
+  return snap.docs.map((d) => ({ ...toPayslipKey(d.id, d.data()), cert: d.get('cert') ?? '' }));
+}
+
+/** Replaces this person's payslip key (a new device starts fresh; HR's browser re-shares past months). */
+export async function putPayslipKey(
+  vaultId: string,
+  who: { uid: string; email: string; employeeId: string },
+  enrolment: PayslipKeyEnrolment,
+  cert: string,
+): Promise<void> {
+  await payslipKeysCol(vaultId).doc(who.uid).set({
+    employeeId: who.employeeId,
+    email: who.email,
+    credentialId: enrolment.credentialId,
+    prfSalt: enrolment.prfSalt,
+    rpId: enrolment.rpId,
+    publicKey: enrolment.publicKey,
+    keyId: enrolment.keyId,
+    sealedPrivateKey: enrolment.sealedPrivateKey,
+    cert,
+    createdAt: FieldValue.serverTimestamp(),
+  });
 }

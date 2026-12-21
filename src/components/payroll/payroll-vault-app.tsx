@@ -1,5 +1,6 @@
 'use client';
 
+import { reloadIfStale } from '@/lib/payroll/stale-page';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -14,8 +15,10 @@ import {
   keyCheckOf,
   newRecoveryKey,
   newVaultKeyBytes,
+  openPayslipForHr,
   openVaultKeyWithPasskey,
   openWithRecoveryKey,
+  sealPayslipForEmployee,
   sealVaultKeyForMember,
   sealWithRecoveryKey,
   unlockMethodLabel,
@@ -23,6 +26,9 @@ import {
 import {
   approveMemberAction,
   createVaultAction,
+  payrollPagePingAction,
+  getStaleSelfSlipsAction,
+  saveSelfSlipsAction,
   recordUnlockAction,
   rejoinWithRecoveryAction,
   removeMemberAction,
@@ -34,6 +40,7 @@ import { TouchPrompt } from './touch-prompt';
 import { RecoveryKeySheet } from './recovery-key-sheet';
 import { RunViewer } from './run-viewer';
 import { UploadPanel } from './upload-panel';
+import { PreparePanel } from './prepare-panel';
 import { MembersPanel } from './members-panel';
 
 /** Locks after this long without a click, key press or scroll. */
@@ -50,7 +57,7 @@ interface Props {
   directory: PayrollEmployeeRef[];
 }
 
-type Tab = 'payroll' | 'upload' | 'access';
+type Tab = 'payroll' | 'prepare' | 'upload' | 'access';
 
 /** Waiting to show the user their new recovery key before the vault is saved. */
 interface PendingCreation {
@@ -62,6 +69,11 @@ interface PendingCreation {
 
 const pinKey = (vaultId: string) => `payroll-vault-keycheck:${location.host}:${vaultId}`;
 
+async function pagePing() {
+  const res = await payrollPagePingAction();
+  if (!res.ok) throw new Error(res.error);
+}
+
 export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }: Props) {
   const router = useRouter();
   const { confirm, promptText, dialog } = useDialog();
@@ -72,6 +84,7 @@ export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }
   const [rotatedRecovery, setRotatedRecovery] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>(runs.length ? 'payroll' : 'upload');
   const [selectedMonth, setSelectedMonth] = useState<string | null>(runs[0]?.month ?? null);
+  const [prepareMonth, setPrepareMonth] = useState<string | null>(null);
 
   const myMember = useMemo(() => members.find((m) => m.uid === me.uid) ?? null, [members, me.uid]);
   const pendingCount = members.filter((m) => m.status === 'pending').length;
@@ -112,15 +125,18 @@ export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }
   );
 
   /** Runs a step that may show the OS fingerprint dialog, with our own overlay behind it. */
-  const withTouch = useCallback(async <T,>(label: string, fn: () => Promise<T>): Promise<T | null> => {
+  const withTouch = useCallback(async <T,>(label: string, fn: () => Promise<T>, quiet = false): Promise<T | null> => {
     setBusy(true);
     setTouch(label);
     try {
       return await fn();
     } catch (e) {
       const err = e as Error;
-      if (e instanceof VaultError && e.code === 'cancelled') toast.message(err.message);
-      else toast.error(err.message || 'Something went wrong.');
+      if (reloadIfStale(e)) return null;
+      // A cancelled or browser-blocked automatic prompt just leaves the button there.
+      if (e instanceof VaultError && e.code === 'cancelled') {
+        if (!quiet) toast.message(err.message);
+      } else toast.error(err.message || 'Something went wrong.');
       return null;
     } finally {
       setTouch(null);
@@ -131,6 +147,7 @@ export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }
   // ── Create the vault (first person) ──
   const createVault = useCallback(async () => {
     const prepared = await withTouch(`Create your ${method} passkey`, async () => {
+      await pagePing(); // a stale tab reloads here, before Touch ID makes a passkey
       const enrolment = await enrolMember({ vaultId, ...me });
       const raw = newVaultKeyBytes();
       const sealedVaultKey = await sealVaultKeyForMember(raw, enrolment.publicKey, vaultId, me.uid);
@@ -170,6 +187,7 @@ export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }
   // ── Ask for access (everyone after the first person) ──
   const requestAccess = useCallback(async () => {
     const ok = await withTouch(`Create your ${method} passkey`, async () => {
+      await pagePing(); // a stale tab reloads here, before Touch ID makes a passkey
       const enrolment = await enrolMember({ vaultId, ...me });
       const res = await requestAccessAction({ enrolment });
       if (!res.ok) throw new Error(res.error);
@@ -182,7 +200,7 @@ export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }
   }, [method, me, router, vaultId, withTouch]);
 
   // ── Unlock ──
-  const unlock = useCallback(async () => {
+  const unlock = useCallback(async (auto = false) => {
     if (!myMember) return;
     const key = await withTouch(`Unlock with ${method}`, async () => {
       const raw = await openVaultKeyWithPasskey(myMember, vaultId);
@@ -192,12 +210,22 @@ export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }
       } finally {
         raw.fill(0);
       }
-    });
+    }, auto);
     if (key) {
       setVaultKey(key);
       void recordUnlockAction();
     }
   }, [method, myMember, vaultId, verifyKeyCheck, withTouch]);
+
+  // Ask for the fingerprint as soon as the locked page opens — once per page load,
+  // so "Lock now" really locks. Browsers that want a click first just keep the button.
+  const autoUnlockTried = useRef(false);
+  useEffect(() => {
+    if (autoUnlockTried.current || !hardLoaded || vaultKey || myMember?.status !== 'active') return;
+    if (myMember.rpId !== location.hostname || !document.hasFocus() || document.hidden) return;
+    autoUnlockTried.current = true;
+    void unlock(true);
+  }, [hardLoaded, myMember, unlock, vaultKey]);
 
   // ── Recovery key → new passkey on this device ──
   const recover = useCallback(async () => {
@@ -213,6 +241,7 @@ export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }
       const raw = await openWithRecoveryKey(vault.recovery, text, vaultId);
       try {
         await verifyKeyCheck(raw);
+        await pagePing(); // a stale tab reloads here, before Touch ID makes a passkey
         const enrolment = await enrolMember({ vaultId, ...me });
         const sealedVaultKey = await sealVaultKeyForMember(raw, enrolment.publicKey, vaultId, me.uid);
         const res = await rejoinWithRecoveryAction({ enrolment, sealedVaultKey });
@@ -322,6 +351,42 @@ export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }
     }
   }, [confirm, method, myMember, router, vaultId, verifyKeyCheck, withTouch]);
 
+  // ── Share waiting payslips ──
+  // Employees who set up payslip access after a month was uploaded (or on a new
+  // device) can't open that month yet. Each time HR unlocks, this browser opens
+  // HR's copy and seals a fresh one to the employee's key — no one else can.
+  const sharedForKey = useRef<CryptoKey | null>(null);
+  useEffect(() => {
+    if (!vaultKey || sharedForKey.current === vaultKey) return;
+    sharedForKey.current = vaultKey;
+    void (async () => {
+      const res = await getStaleSelfSlipsAction();
+      if (!res.ok || !res.data.length) return;
+      const updates = [];
+      for (const s of res.data) {
+        try {
+          const rec = await openPayslipForHr(vaultKey, vaultId, s.employeeId, s.month, s.hrBox);
+          updates.push({
+            employeeId: s.employeeId,
+            month: s.month,
+            version: s.version,
+            selfBox: await sealPayslipForEmployee(rec, s.key, vaultId),
+          });
+        } catch (e) {
+          console.warn('[payroll] could not share a payslip', s.employeeId, s.month, e);
+        }
+      }
+      if (!updates.length) return;
+      const saved = await saveSelfSlipsAction({ updates });
+      if (saved.ok && saved.data.shared) {
+        const people = new Set(updates.map((u) => u.employeeId)).size;
+        toast.success(`Shared ${saved.data.shared} payslip${saved.data.shared === 1 ? '' : 's'}`, {
+          description: `${people} employee${people === 1 ? '' : 's'} set up payslip access — they can now see their months.`,
+        });
+      }
+    })();
+  }, [vaultId, vaultKey]);
+
   // ── Auto-lock ──
   const lastActivity = useRef(Date.now());
   const [remaining, setRemaining] = useState(IDLE_LOCK_MS);
@@ -404,7 +469,7 @@ export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }
           busy={busy || !hardLoaded}
           onCreate={createVault}
           onRequest={requestAccess}
-          onUnlock={unlock}
+          onUnlock={() => unlock()}
           onRecover={recover}
         />
       </>
@@ -460,6 +525,7 @@ export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }
           {(
             [
               ['payroll', 'Payroll'],
+              ['prepare', 'Prepare payroll'],
               ['upload', 'Upload CSV'],
               ['access', 'Who has access'],
             ] as const
@@ -491,6 +557,28 @@ export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }
             selected={selectedMonth}
             onSelect={setSelectedMonth}
             onUploadClick={() => setTab('upload')}
+            onPrepare={(m) => {
+              setPrepareMonth(m);
+              setTab('prepare');
+            }}
+          />
+        )}
+        {tab === 'prepare' && (
+          <PreparePanel
+            key={prepareMonth ?? 'default'}
+            initialMonth={prepareMonth}
+            vaultKey={vaultKey}
+            vaultId={vaultId}
+            runs={runs}
+            directory={directory}
+            onFinalised={(month) => {
+              setSelectedMonth(month);
+              router.refresh();
+            }}
+            onView={(month) => {
+              setSelectedMonth(month);
+              setTab('payroll');
+            }}
           />
         )}
         {tab === 'upload' && (
