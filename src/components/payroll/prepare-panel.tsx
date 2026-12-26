@@ -133,6 +133,9 @@ export function PreparePanel({
   runsRef.current = runs;
   const edits = useRef(0);
   const sheetInput = useRef<HTMLInputElement>(null);
+  // Drag-and-drop of HR's sheet anywhere on this screen (counted, because dragenter/leave fire per child).
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
 
   // ── Load a month: its saved draft, or a new one carried forward from the last draft ──
   useEffect(() => {
@@ -518,8 +521,58 @@ export function PreparePanel({
           ? { tone: 'text-emerald-700', text: `Saved · v${version} · ${savedInfo.by}${savedInfo.at ? ` · ${timeAgo(savedInfo.at)}` : ''}` }
           : { tone: 'text-slate-500', text: '' };
 
+  const canDrop = !loading && !!draft && stage === 'idle' && !conflict;
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
+  const dropHandlers = {
+    onDragEnter: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth.current++;
+      setDragging(true);
+    },
+    onDragOver: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = canDrop ? 'copy' : 'none';
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return;
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (dragDepth.current === 0) setDragging(false);
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth.current = 0;
+      setDragging(false);
+      if (!canDrop) return;
+      const files = Array.from(e.dataTransfer.files);
+      if (files.length > 1) toast.message('Using the first file only', { description: files[0].name });
+      if (files[0]) void importFile(files[0]);
+    },
+  };
+
   return (
-    <div className="space-y-4">
+    <div className="relative space-y-4" {...dropHandlers}>
+      {dragging && (
+        <div className="pointer-events-none absolute inset-0 z-40 flex items-start justify-center rounded-2xl border-2 border-dashed border-[#0C447C] bg-[#EBF3FE]/85 pt-40 backdrop-blur-[1px]">
+          <div className="flex flex-col items-center gap-2 rounded-2xl bg-white px-8 py-6 text-center shadow-lg ring-1 ring-slate-200">
+            <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#0C447C] text-white">
+              <Upload className="h-6 w-6" />
+            </span>
+            {canDrop ? (
+              <>
+                <p className="text-[16px] font-semibold text-slate-900">Drop HR&apos;s sheet to update {monthLabel(month)}</p>
+                <p className="max-w-[360px] text-[13px] text-slate-600">
+                  CSV · people are matched by Employee ID, email or name. You&apos;ll see what changes before anything is updated.
+                </p>
+              </>
+            ) : (
+              <p className="text-[15px] font-semibold text-slate-900">Wait for this month to finish loading, then drop the sheet</p>
+            )}
+          </div>
+        </div>
+      )}
       {dialog}
       {rules.open && <PayrollRulesDialog firstTime={!rules.acknowledged} onAccept={rules.accept} onClose={rules.close} />}
       {stage !== 'idle' && <SealingOverlay stage={stage} sealed={sealed} month={month} />}
@@ -576,7 +629,7 @@ export function PreparePanel({
                 <Download className="h-4 w-4" /> Sheet template
               </Button>
             </Tooltip>
-            <Tooltip content="Fills the table from HR’s sheet (CSV). Matches people by Employee ID, email or name, and only uses cells that have a value. You see what will change before anything is updated.">
+            <Tooltip content="Fills the table from HR’s sheet (CSV) — click to pick it, or drag the file anywhere onto this page. Matches people by Employee ID, email or name, and only uses cells that have a value. You see what will change before anything is updated.">
               <Button variant="secondary" onClick={() => sheetInput.current?.click()} disabled={loading || !draft}>
                 <Upload className="h-4 w-4" /> Import HR sheet
               </Button>
@@ -588,6 +641,10 @@ export function PreparePanel({
             </Tooltip>
           </div>
         </div>
+        <p className="mt-3 flex items-center gap-1.5 text-[12.5px] text-slate-500">
+          <Upload className="h-3.5 w-3.5" /> Tip: drag HR&apos;s CSV anywhere onto this page to fill in the table — you&apos;ll see what
+          changes before anything is updated.
+        </p>
       </section>
 
       {conflict && (
