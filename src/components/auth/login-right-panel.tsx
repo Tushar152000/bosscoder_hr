@@ -2,10 +2,9 @@ import { Suspense } from 'react';
 import { ShieldCheck, Users, TrendingUp, PieChart } from 'lucide-react';
 import { LoginButton } from '@/components/auth/login-button';
 import { BosscoderLogo } from '@/assets/images/BosscoderLogo';
-import { SantaHat } from '@/components/festive/santa-hat';
+import { FestiveHat } from '@/components/festive/festive-hat';
 import { SocialLinks } from '@/components/layout/social-links';
 import { BOSSCODER_SOCIALS } from '@/lib/social';
-import { isChristmasSeason } from '@/lib/festive';
 
 const FEATURES = [
   { icon: Users,       label: 'Employee directory',     desc: 'Browse teams and org chart' },
@@ -14,7 +13,6 @@ const FEATURES = [
 ];
 
 export function LoginRightPanel() {
-  const festive = isChristmasSeason();
   return (
     <div className="relative bg-white flex flex-col items-center justify-center p-8 md:p-14 overflow-hidden min-w-[40%]">
 
@@ -28,7 +26,7 @@ export function LoginRightPanel() {
         <div className="mb-10">
           <span className="relative inline-block">
             <BosscoderLogo width={136} height={28} />
-            {festive && <SantaHat style={{ left: '4%', width: '17%', top: 0, transform: 'translateY(-60%) rotate(-14deg)' }} />}
+            <FestiveHat style={{ left: '4%', width: '17%', top: 0, transform: 'translateY(-60%) rotate(-14deg)' }} />
           </span>
         </div>
 
