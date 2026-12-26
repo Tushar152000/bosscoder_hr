@@ -28,7 +28,8 @@ import { HomeHero, type HeroAction } from "@/components/home/home-hero";
 import { HomeSidebar } from "@/components/home/home-sidebar";
 import { HomeSocials } from "@/components/home/home-socials";
 import { SleighScene } from "@/components/festive/sleigh-scene";
-import { isChristmasSeason } from "@/lib/festive";
+import { NewYearScene } from "@/components/festive/new-year-scene";
+import { festiveSeason, newYearNumber } from "@/lib/festive";
 import { ReopenedFormsBanner } from "@/components/performance/reopened-forms-banner";
 import { listSubmissionsForReviewer } from "@/lib/firestore/review-submissions";
 import { isReopenPending } from "@/types/review";
@@ -82,6 +83,7 @@ export default async function HomePage({
   // Server runs in UTC (Cloud Run) — greet and date in India time.
   const now = new Date();
   const timeOfDay = greetingFor(now);
+  const season = festiveSeason(now);
   const dateLabel = now.toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -190,7 +192,7 @@ export default async function HomePage({
           </div>
         )}
 
-        <HomeHero firstName={firstName} timeOfDay={timeOfDay} dateLabel={dateLabel} actions={heroActions} />
+        <HomeHero firstName={firstName} timeOfDay={timeOfDay} dateLabel={dateLabel} actions={heroActions} newYear={season === "new-year" ? newYearNumber(now) : null} />
 
         <ReopenedFormsBanner subs={reopenedForms} />
 
@@ -213,8 +215,12 @@ export default async function HomePage({
               padding and, on md+, the card's 8rem right margin), behind the rest of the
               page — the Quick access cards cover it where they overlap. Never adds
               height. */}
-          {isChristmasSeason() && (
+          {season === "christmas" && (
             <SleighScene className="absolute bottom-full -left-6 -right-6 -z-10 h-[340px] md:-left-10 md:-right-[168px]" />
+          )}
+          {/* New Year season: a night skyline with fireworks and confetti, in the same spot. */}
+          {season === "new-year" && (
+            <NewYearScene className="absolute bottom-full -left-6 -right-6 -z-10 h-[340px] md:-left-10 md:-right-[168px]" />
           )}
           <HomeSocials />
         </div>

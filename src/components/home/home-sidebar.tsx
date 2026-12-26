@@ -9,7 +9,7 @@ import { BirthdayPanel } from '@/components/home/birthday-panel';
 import { ProfileAvatarUpload } from '@/components/home/profile-avatar-upload';
 import { OccasionBackdrop, OccasionChip } from '@/components/celebrations/occasion-avatar';
 import type { TodayOccasion } from '@/lib/celebrations/today';
-import { isChristmasSeason } from '@/lib/festive';
+import { festiveSeason } from '@/lib/festive';
 import { initials } from '@/lib/utils';
 import { colorForName } from '@/lib/directory/colors';
 import { formatDate } from '@/lib/format';
@@ -82,7 +82,7 @@ export function HomeSidebar({
 
         <div className="relative flex flex-col items-center text-center gap-3">
           {/* Avatar — click to upload a new photo */}
-          <ProfileAvatarUpload photoURL={photoURL} userInitials={userInitials} avatarBg={avatarBg} festive={isChristmasSeason()} />
+          <ProfileAvatarUpload photoURL={photoURL} userInitials={userInitials} avatarBg={avatarBg} festive={festiveSeason() !== null} />
 
           {/* Name */}
           <div className="w-full min-w-0 px-1">

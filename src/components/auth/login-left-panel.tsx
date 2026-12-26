@@ -7,9 +7,8 @@ import bcaOutdoors from '@/assets/images/teams/bca-team-outdoors.webp';
 import bstCohort from '@/assets/images/teams/bst-cohort.webp';
 import bstCampus from '@/assets/images/teams/bst-campus.webp';
 import bstProtothon from '@/assets/images/teams/bst-protothon.webp';
-import { SantaHat } from '@/components/festive/santa-hat';
+import { FestiveHat } from '@/components/festive/festive-hat';
 import { TypingHeadline } from '@/components/auth/typing-headline';
-import { isChristmasSeason } from '@/lib/festive';
 import { displayFont } from '@/lib/fonts';
 
 const PHRASES = ['from first year to dream job.', 'upskilling working engineers.', 'educating future engineers.'] as const;
@@ -50,9 +49,7 @@ export function LoginLeftPanel() {
       <div className="relative z-10">
         <span className="relative inline-block">
           <Image src={bosscoder_logo} alt="Bosscoder" width={150} height={72} />
-          {isChristmasSeason() && (
-            <SantaHat style={{ left: '4%', width: '17%', top: 0, transform: 'translateY(-60%) rotate(-14deg)' }} />
-          )}
+          <FestiveHat style={{ left: '4%', width: '17%', top: 0, transform: 'translateY(-60%) rotate(-14deg)' }} />
         </span>
       </div>
 

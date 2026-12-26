@@ -395,6 +395,49 @@ a,
   transform: translateY(61.5%) scaleX(-1);
 }
 
+/* Home, New Year season: the fireworks scene (NewYearScene) uses the same edge fades as the sleigh. */
+.festive-strip {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10%, #000 90%, transparent 100%), linear-gradient(180deg, transparent 0, #000 35%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent 0, #000 10%, #000 90%, transparent 100%), linear-gradient(180deg, transparent 0, #000 35%);
+  mask-composite: intersect;
+}
+/* A firework burst: blooms out, hangs, fades; repeats (duration and delay set per burst). */
+@keyframes fw-burst {
+  0% { transform: scale(0.15); opacity: 0; }
+  8% { opacity: 1; }
+  55% { transform: scale(1); opacity: 1; }
+  80% { transform: scale(1.08); opacity: 0; }
+  100% { transform: scale(1.08); opacity: 0; }
+}
+.fw-burst {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fw-burst 3.6s cubic-bezier(0.2, 0.7, 0.3, 1) infinite both;
+}
+/* Confetti drifting down through the New Year scene. */
+@keyframes confetti-fall {
+  0% { transform: translateY(-16px) rotate(0deg); opacity: 0; }
+  10% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(330px) rotate(560deg); opacity: 0; }
+}
+.confetti-piece {
+  animation: confetti-fall 7.5s linear infinite both;
+}
+@keyframes ny-twinkle {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 1; }
+}
+.ny-twinkle {
+  animation: ny-twinkle 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fw-burst { animation: none; opacity: 0.9; }
+  .confetti-piece { animation: none; opacity: 0; }
+  .ny-twinkle { animation: none; opacity: 0.7; }
+}
+
 /* Birthday / work-anniversary backdrop behind a profile avatar (OccasionBackdrop). */
 @keyframes occasion-float {
   0%, 100% { translate: 0 0; }
