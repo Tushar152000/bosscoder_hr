@@ -155,19 +155,28 @@ export function PreparePanel({
           return res.data ? decryptRun<PayrollPayload>(vaultKey, vaultId, m, res.data.box) : null;
         };
 
-        // Fixed salary, PF and TDS carry forward from the last prepared month, else the latest uploaded file.
+        // Fixed salary, PF and TDS carry forward from what was last paid. A finalised or uploaded payroll
+        // file wins over a draft of the same or an earlier month (a draft can be stale or never filled in);
+        // the draft still fills in anyone that file doesn't cover.
         let previous = new Map<string, CarryForward>();
         let from: { month: string; from: 'draft' | 'register' } | null = null;
         if (d.data.previous) {
           const prev = await decryptDraft<PayrollDraft>(vaultKey, vaultId, d.data.previous.month, d.data.previous.box);
           previous = new Map(prev.rows.map((r) => [r.employeeId, r]));
           from = { month: d.data.previous.month, from: 'draft' };
-        } else if (!d.data.current) {
-          const latest = runsRef.current.filter((r) => r.month <= month).sort((a, b) => b.month.localeCompare(a.month))[0];
+        }
+        if (!d.data.current) {
+          const prevDraftMonth = d.data.previous?.month ?? '';
+          const latest = runsRef.current
+            .filter((r) => r.month <= month && r.month >= prevDraftMonth)
+            .sort((a, b) => b.month.localeCompare(a.month))[0];
           const file = latest ? await decryptRegister(latest.month) : null;
           if (latest && file) {
-            previous = carryFromRegister(file.headers, file.rows, dirRef.current);
-            from = { month: latest.month, from: 'register' };
+            const fromFile = carryFromRegister(file.headers, file.rows, dirRef.current);
+            if (fromFile.size) {
+              previous = new Map([...previous, ...fromFile]);
+              from = { month: latest.month, from: 'register' };
+            }
           }
         }
         const fresh = (ref: PayrollEmployeeRef): DraftRow => ({
