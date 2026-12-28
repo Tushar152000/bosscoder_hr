@@ -98,6 +98,14 @@ export interface PayrollDraftBox extends PayrollDraftMeta {
   box: SealedBox;
 }
 
+/** The salary master, sealed with the vault key. */
+export interface PayrollMasterBox {
+  box: SealedBox;
+  version: number;
+  updatedAt: number | null;
+  updatedByEmail: string;
+}
+
 export const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 // ─── Payslips: one person's row, one month ───────────────────────────────────

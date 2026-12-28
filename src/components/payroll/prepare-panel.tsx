@@ -37,7 +37,7 @@ import { useDialog } from '@/components/ui/modal';
 import { cn } from '@/lib/utils';
 import type { PayrollEmployeeRef, PayrollRunMeta } from '@/lib/payroll/types';
 import { defaultPayMonth, detectColumns, formatINR, monthLabel, parseCsv, toCsv, toTable, type PayrollPayload } from '@/lib/payroll/csv';
-import { decryptDraft, decryptRun, encryptDraft, sha256Hex } from '@/lib/payroll/vault-crypto';
+import { decryptDraft, decryptMaster, decryptRun, encryptDraft, encryptMaster, sha256Hex } from '@/lib/payroll/vault-crypto';
 import {
   carryFromRegister,
   computeRow,
@@ -46,22 +46,30 @@ import {
   draftToSheet,
   employedIn,
   importSheet,
+  masterFor,
+  mergeMaster,
   newRow,
+  normaliseRow,
+  standingOf,
   type CarryForward,
   type DraftRow,
   type PayKind,
-  pfOf,
   type PayrollDraft,
+  type SalaryMaster,
   type RowResult,
 } from '@/lib/payroll/prepare';
 import { saveMonth, type SaveStage } from '@/lib/payroll/save-month';
 import {
   getPayrollDraftAction,
+  getPayrollMasterAction,
   getPayrollRunAction,
   getUnpaidLeaveAction,
   savePayrollDraftAction,
+  savePayrollMasterAction,
 } from '@/app/(app)/payroll/actions';
 import { SealingOverlay } from './upload-panel';
+
+const EMPTY_CARRY: CarryForward = { fixedPay: 0, pfMonthly: 0, tds: 0 };
 
 /** Saves the draft this long after the last edit. */
 const AUTOSAVE_MS = 8_000;
@@ -104,7 +112,7 @@ export function PreparePanel({
   const [draft, setDraft] = useState<PayrollDraft | null>(null);
   const [version, setVersion] = useState(0);
   const [savedInfo, setSavedInfo] = useState<{ at: number | null; by: string } | null>(null);
-  const [carriedFrom, setCarriedFrom] = useState<{ month: string; from: 'draft' | 'register' } | null>(null);
+  const [carriedFrom, setCarriedFrom] = useState<{ month: string; from: 'draft' | 'register' | 'master' } | null>(null);
   const [dirty, setDirty] = useState(false);
   const [leave, setLeave] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
@@ -147,9 +155,15 @@ export function PreparePanel({
       setFinalised(null);
       const savesAtStart = savesDone.current;
       try {
-        const [d, l] = await Promise.all([getPayrollDraftAction({ month }), getUnpaidLeaveAction({ month })]);
+        const [d, l, mb] = await Promise.all([
+          getPayrollDraftAction({ month }),
+          getUnpaidLeaveAction({ month }),
+          getPayrollMasterAction(),
+        ]);
         if (!d.ok) throw new Error(d.error);
         if (!l.ok) throw new Error(l.error);
+        if (!mb.ok) throw new Error(mb.error);
+        const master = mb.data ? await decryptMaster<SalaryMaster>(vaultKey, vaultId, mb.data.box) : null;
         const decryptRegister = async (m: string) => {
           const res = await getPayrollRunAction({ month: m });
           if (!res.ok) throw new Error(res.error);
@@ -160,10 +174,10 @@ export function PreparePanel({
         // file wins over a draft of the same or an earlier month (a draft can be stale or never filled in);
         // the draft still fills in anyone that file doesn't cover.
         let previous = new Map<string, CarryForward>();
-        let from: { month: string; from: 'draft' | 'register' } | null = null;
+        let from: { month: string; from: 'draft' | 'register' | 'master' } | null = null;
         if (d.data.previous) {
           const prev = await decryptDraft<PayrollDraft>(vaultKey, vaultId, d.data.previous.month, d.data.previous.box);
-          previous = new Map(prev.rows.map((r) => [r.employeeId, r]));
+          previous = new Map(prev.rows.map((r) => [r.employeeId, normaliseRow(r)]));
           from = { month: d.data.previous.month, from: 'draft' };
         }
         if (!d.data.current) {
@@ -180,6 +194,12 @@ export function PreparePanel({
             }
           }
         }
+        // The salary master (HR's master sheet, or the last finalised month) wins for anyone in it.
+        const fromMaster = masterFor(master, month);
+        if (fromMaster.size) {
+          for (const [id, p] of fromMaster) previous.set(id, { ...(previous.get(id) ?? EMPTY_CARRY), ...p });
+          from = { month, from: 'master' };
+        }
         const fresh = (ref: PayrollEmployeeRef): DraftRow => ({
           ...newRow(month, ref, previous.get(ref.employeeId)),
           lopDays: l.data[ref.employeeId] ?? 0,
@@ -190,6 +210,7 @@ export function PreparePanel({
         let added = 0;
         if (d.data.current) {
           const saved = await decryptDraft<PayrollDraft>(vaultKey, vaultId, month, d.data.current.box);
+          saved.rows = saved.rows.map(normaliseRow);
           const have = new Set(saved.rows.map((r) => r.employeeId));
           const extra = eligible.filter((r) => !have.has(r.employeeId)).map(fresh);
           rows = [...saved.rows, ...extra];
@@ -408,6 +429,13 @@ export function PreparePanel({
           {res.notOnPayroll.length > 0 && (
             <p className="text-slate-500">Not on this month&apos;s payroll: {res.notOnPayroll.slice(0, 6).join(', ')}</p>
           )}
+          {res.standing.size > 0 && (
+            <p className="rounded-lg bg-[#EBF3FE] px-3 py-2 text-[#0C447C]">
+              Fixed salary, PF and TDS for {res.standing.size} {res.standing.size === 1 ? 'person' : 'people'} will also be
+              saved to the <b>salary master</b>, so the next months start from them. Incentives, bonuses, LOP and advances
+              stay with {monthLabel(draft.month)} only.
+            </p>
+          )}
         </div>
       ),
       confirmLabel: 'Update the table',
@@ -417,6 +445,35 @@ export function PreparePanel({
     setDraft((d) => d && { ...d, rows: res.rows });
     setDirty(true);
     toast.success(`Updated ${res.updated} ${res.updated === 1 ? 'person' : 'people'} from the sheet`);
+    try {
+      const changed = await saveToMaster(res.standing, draft.month, 'sheet');
+      if (changed) toast.success(`Salary master updated for ${changed} ${changed === 1 ? 'person' : 'people'}`);
+    } catch (e) {
+      if (!reloadIfStale(e)) toast.error('The table was updated, but the salary master wasn’t saved', { description: e instanceof Error ? e.message : undefined });
+    }
+  };
+
+  // ── Salary master: fixed salary, PF and TDS that every new month starts from ──
+  const saveToMaster = async (patches: Map<string, Partial<CarryForward>>, forMonth: string, reason: 'sheet' | 'finalise') => {
+    if (!patches.size) return 0;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const cur = await getPayrollMasterAction();
+      if (!cur.ok) throw new Error(cur.error);
+      const existing = cur.data ? await decryptMaster<SalaryMaster>(vaultKey, vaultId, cur.data.box) : null;
+      const { master, changed } = mergeMaster(existing, patches, forMonth);
+      if (!changed) return 0;
+      const { box, sizeBytes } = await encryptMaster(vaultKey, vaultId, master);
+      const res = await savePayrollMasterAction({
+        box,
+        sizeBytes,
+        expectedVersion: cur.data?.version ?? 0,
+        people: Object.keys(master.people).length,
+        reason,
+      });
+      if (res.ok) return changed;
+      if (!/salary master/i.test(res.error)) throw new Error(res.error);
+    }
+    throw new Error('Someone else updated the salary master just now. Try again.');
   };
 
   // ── Export / finalise ──
@@ -513,6 +570,10 @@ export function PreparePanel({
       setFinalised({ month: draft.month, version: res.version, people: res.people, shared: res.shared });
       onFinalised(draft.month);
       toast.success(`${monthLabel(draft.month)} finalised`);
+      // What was paid becomes the starting point for the next months.
+      await saveToMaster(standingOf(draft.rows), draft.month, 'finalise').catch((e) => {
+        if (!reloadIfStale(e)) toast.error('Finalised, but the salary master wasn’t updated', { description: e instanceof Error ? e.message : undefined });
+      });
     } catch (e) {
       if (!reloadIfStale(e)) toast.error(e instanceof Error ? e.message : 'Finalising failed.');
     } finally {
@@ -610,9 +671,11 @@ export function PreparePanel({
                 <span className="text-slate-500">
                   {' '}
                   · fixed salary, PF and TDS taken from{' '}
-                  {carriedFrom.from === 'draft'
-                    ? `${monthLabel(carriedFrom.month)}'s sheet`
-                    : `the ${monthLabel(carriedFrom.month)} payroll file — please check them`}
+                  {carriedFrom.from === 'master'
+                    ? 'the salary master'
+                    : carriedFrom.from === 'draft'
+                      ? `${monthLabel(carriedFrom.month)}'s sheet`
+                      : `the ${monthLabel(carriedFrom.month)} payroll file — please check them`}
                 </span>
               )}
             </p>
@@ -1014,12 +1077,13 @@ function PayrollTable({
     col('Total earnings', inr(earningsOf));
   } else if (step === 'deductions') {
     col(intern ? 'Invoice (incl. 2% TDS)' : 'Gross pay', inr((_, x) => x.gross));
-    if (!intern) col('PF (employee)', inr((r) => pfOf(r).employee));
+    if (!intern) col('PF per month', inr((r) => (r.noPf ? 0 : r.pfMonthly)));
+    if (!intern) col('PF (employee)', inr((_, x) => x.pfEmployee));
     col(intern ? 'TDS 2%' : 'TDS', inr((_, x) => x.tds));
     col('Asset deduction', inr((r) => r.assetDeduction));
     col('Advance salary', inr((r) => r.advance));
     col('Total deductions', inr((_, x) => x.totalDeductions));
-    if (!intern) col('PF (employer)', inr((r) => pfOf(r).employer));
+    if (!intern) col('PF (employer)', inr((_, x) => x.pfEmployer));
     col('Net pay', inr((_, x) => x.net));
   } else {
     col('Paid days');
@@ -1117,7 +1181,9 @@ const Row = memo(function Row({
     `= ${formatINR(earningsOf(row, result))}`,
   ].filter(Boolean);
   const deductionLines = [
-    !intern && pfOf(row).employee ? `PF (employee)  ${formatINR(pfOf(row).employee)}` : '',
+    !intern && result.pfEmployee
+      ? `PF (employee)  ${formatINR(result.pfEmployee)}  = ${formatINR(row.pfMonthly)} × ${result.paidDays}/${result.daysInMonth} days ÷ 2`
+      : '',
     !intern && row.noPf ? 'No PF — not enrolled' : '',
     result.tds ? `${intern ? 'TDS 2%' : 'TDS'}  ${formatINR(result.tds)}` : '',
     row.assetDeduction ? `Asset deduction  ${formatINR(row.assetDeduction)}` : '',
@@ -1258,11 +1324,22 @@ const Row = memo(function Row({
                 {row.noPf ? (
                   <span className="w-[92px] text-right text-[13px] text-slate-400">No PF</span>
                 ) : (
-                  <Num value={row.pfEmployee} onChange={(v) => set({ pfEmployee: v })} disabled={off} />
+                  <Num value={row.pfMonthly} onChange={(v) => set({ pfMonthly: v })} disabled={off} />
                 )}
               </div>
             </Td>
           )}
+          {!intern &&
+            explained(
+              row.noPf ? '—' : formatINR(result.pfEmployee),
+              row.noPf
+                ? ['Not enrolled in PF']
+                : [
+                    `PF this month  ${formatINR(result.pfTotal)}  = ${formatINR(row.pfMonthly)} × ${result.paidDays}/${result.daysInMonth} paid days`,
+                    `Employee half  ${formatINR(result.pfEmployee)}  (taken from pay)`,
+                    `Company half  ${formatINR(result.pfEmployer)}`,
+                  ],
+            )}
           {intern ? (
             money(result.tds)
           ) : (
@@ -1279,11 +1356,9 @@ const Row = memo(function Row({
           {explained(formatINR(result.totalDeductions), deductionLines)}
           {!intern && (
             <Td right>
-              {row.noPf ? (
-                <span className="text-[13px] text-slate-400">—</span>
-              ) : (
-                <Num value={row.pfEmployer} onChange={(v) => set({ pfEmployer: v })} disabled={off} />
-              )}
+              <span className={cn('text-[13px]', row.noPf ? 'text-slate-400' : 'text-slate-700')}>
+                {row.noPf ? '—' : formatINR(result.pfEmployer)}
+              </span>
             </Td>
           )}
           {net}
@@ -1392,14 +1467,15 @@ const COLUMN_HELP: Record<string, string> = {
   'Gross pay': 'Total earnings for the month, before any deductions.',
   'Invoice (incl. 2% TDS)': 'The intern’s invoice: what they should receive ÷ 0.98, so 2% TDS leaves the agreed amount (₹15,000 → ₹15,306).',
   Invoice: 'The intern’s invoice: what they should receive ÷ 0.98, so 2% TDS leaves the agreed amount.',
-  'PF (employee)': 'The employee’s PF contribution, taken from their pay. Untick PF for anyone not enrolled — both PF amounts then count as ₹0, and it stays off in the next months until ticked again.',
+  'PF per month': 'PF for a full month, employee and company together (e.g. ₹6,000). It is prorated by paid days and split in half. Untick PF for anyone not enrolled — PF is then ₹0, and stays off in later months until ticked again.',
+  'PF (employee)': 'Half of this month’s PF (PF per month × paid days ÷ days in month), taken from their pay.',
   TDS: 'Income tax deducted at source this month.',
   'TDS 2%': '2% TDS on the intern’s invoice — worked out automatically.',
   'Asset deduction': 'Only when HR has decided to recover the cost of an asset. Having a laptop on its own doesn’t reduce pay.',
   'Advance salary': 'An advance paid earlier that is being recovered from this month’s pay.',
   'Total deductions': 'PF (employee) + TDS + asset deduction + advance salary.',
   Deductions: 'Everything taken off pay: PF (employee), TDS, asset deduction and advance salary.',
-  'PF (employer)': 'The company’s PF contribution. Shown on the payslip but not taken from the employee’s pay.',
+  'PF (employer)': 'The other half of this month’s PF, paid by the company. Shown on the payslip but not taken from the employee’s pay.',
   'Net pay': 'What the person is actually paid this month: gross pay − total deductions.',
   Note: 'An optional note for this month. It appears on the payroll sheet.',
 };
@@ -1433,7 +1509,7 @@ function Tile({ label, value, sub, accent, warn, hint }: { label: string; value:
 }
 
 /** Bump when the rules above change, so HR reads and accepts them again. */
-const RULES_VERSION = 1;
+const RULES_VERSION = 2;
 const RULES_KEY = `bosscoder.payroll.rulesAccepted.v${RULES_VERSION}`;
 
 /** Whether HR has marked the payroll rules as understood (on this browser). Opens them until they have. */
@@ -1475,6 +1551,12 @@ const FORMULAS: Record<Section, Formula[]> = {
     { n: 3, result: 'Gross pay', terms: ['Prorated salary', '+', 'Incentive', '+', 'Additional', '+', 'Referral bonus'] },
     {
       n: 4,
+      result: 'PF (employee) = PF (employer)',
+      terms: ['PF per month', '×', 'Paid days', '÷', 'Days in month', '÷', '2'],
+      note: 'Only for people enrolled in PF. One half is taken from pay, the company pays the other.',
+    },
+    {
+      n: 5,
       result: 'Net pay',
       terms: ['Gross pay', '−', 'PF (employee)', '−', 'TDS', '−', 'Asset', '−', 'Advance'],
       note: 'PF (employer) is shown on the payslip — it isn’t taken from net pay.',
@@ -1498,7 +1580,7 @@ const GOOD_TO_KNOW: { icon: typeof Info; title: string; body: string }[] = [
   { icon: Gift, title: 'Referral = job referral', body: 'The job-referral bonus — not the portal’s referral amount.' },
   { icon: Laptop, title: 'Assets don’t cut pay', body: 'Laptops etc. stay in the asset sheet. Enter a deduction only when HR decides to recover one.' },
   { icon: Landmark, title: 'Outside payroll', body: 'Finance settlement and ESOPs are handled separately.' },
-  { icon: Repeat2, title: 'What carries forward', body: 'Fixed salary, PF and TDS carry to next month; one-off amounts start at zero.' },
+  { icon: Repeat2, title: 'Salary master', body: 'Fixed salary, PF and TDS come from the salary master — updated when HR drops the master sheet or finalises a month. One-off amounts start at zero each month.' },
 ];
 
 /** A worked example, run through the same `computeRow` as the table, so it can never disagree with it. */
@@ -1506,7 +1588,7 @@ function workedExample(section: Section): { title: string; lines: { label: strin
   const base: DraftRow = {
     employeeId: 'example', employeeCode: null, name: 'Example', email: '', department: '', designation: '',
     kind: section === 'intern' ? 'intern' : 'full-time', skip: false, fixedPay: 0, lopDays: 0, notEmployedDays: 0,
-    incentive: 0, additional: 0, additionalType: '', referral: 0, pfEmployee: 0, pfEmployer: 0, tds: 0,
+    incentive: 0, additional: 0, additionalType: '', referral: 0, pfMonthly: 0, tds: 0,
     assetDeduction: 0, advance: 0, note: '',
   };
   if (section === 'intern') {
@@ -1525,7 +1607,7 @@ function workedExample(section: Section): { title: string; lines: { label: strin
     };
   }
   const month = '2026-12';
-  const row = { ...base, fixedPay: 100000, lopDays: 1, incentive: 5000, pfEmployee: 1800, tds: 10000 };
+  const row = { ...base, fixedPay: 100000, lopDays: 1, incentive: 5000, pfMonthly: 6000, tds: 10000 };
   const r = computeRow(row, month);
   return {
     title: `Full-time · ₹1,00,000 fixed · ${monthLabel(month)}, 1 LOP day`,
@@ -1533,7 +1615,7 @@ function workedExample(section: Section): { title: string; lines: { label: strin
       { label: `Prorated for ${r.paidDays} of ${r.daysInMonth} days`, value: formatINR(r.prorated) },
       { label: 'Incentive', value: `+ ${formatINR(row.incentive)}`, tone: 'add' },
       { label: 'Gross pay', value: formatINR(r.gross), tone: 'sub' },
-      { label: 'PF (employee)', value: `− ${formatINR(row.pfEmployee)}`, tone: 'less' },
+      { label: `PF (employee): ₹6,000 × ${r.paidDays}/${r.daysInMonth} ÷ 2`, value: `− ${formatINR(r.pfEmployee)}`, tone: 'less' },
       { label: 'TDS', value: `− ${formatINR(row.tds)}`, tone: 'less' },
       { label: 'Net pay', value: formatINR(r.net), tone: 'total' },
     ],

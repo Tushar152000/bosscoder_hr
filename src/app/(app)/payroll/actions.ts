@@ -17,9 +17,11 @@ import {
   deleteRun,
   getDraft,
   getDraftBefore,
+  getMaster,
   getMember,
   getRun,
   putDraft,
+  putMaster,
   getVault,
   listPayslipKeys,
   listSlips,
@@ -34,6 +36,7 @@ import {
 import {
   MONTH_RE,
   type PayrollDraftBox,
+  type PayrollMasterBox,
   type PayrollRun,
   type PayslipKeyPublic,
   type PayslipMonth,
@@ -132,6 +135,7 @@ const MESSAGES: Record<string, string> = {
   STALE_REQUEST: 'Their request changed since this page loaded. Reload and compare the new safety code.',
   LAST_MEMBER: "You can't remove the last person who can open the vault.",
   DRAFT_CHANGED: 'Someone else saved this while you were editing. Reload to see their version.',
+  MASTER_CHANGED: 'Someone else updated the salary master just now. Try again.',
 };
 
 async function run<T>(fn: () => Promise<T>): Promise<PayrollActionResult<T>> {
@@ -391,6 +395,33 @@ export async function savePayrollDraftAction(input: unknown): Promise<PayrollAct
       .parse(input);
     const version = await putDraft(vaultId, p.month, p.box, p.sizeBytes, p.expectedVersion, who(user));
     await audit(user, 'payroll.draft_save', p.month, { version, sizeBytes: p.sizeBytes });
+    return { version };
+  });
+}
+
+/** The salary master (fixed salary, PF, TDS per person) — sealed; only vault members can open it. */
+export async function getPayrollMasterAction(): Promise<PayrollActionResult<PayrollMasterBox | null>> {
+  return run(async () => {
+    const { vaultId } = await activeMember();
+    return getMaster(vaultId);
+  });
+}
+
+export async function savePayrollMasterAction(input: unknown): Promise<PayrollActionResult<{ version: number }>> {
+  return run(async () => {
+    const { user, vaultId } = await activeMember();
+    const p = z
+      .object({
+        box: sealedBox,
+        sizeBytes: z.number().int().positive().max(2_000_000),
+        expectedVersion: z.number().int().min(0),
+        people: z.number().int().min(0).max(10_000),
+        reason: z.enum(['sheet', 'finalise']),
+      })
+      .strict()
+      .parse(input);
+    const version = await putMaster(vaultId, p.box, p.sizeBytes, p.expectedVersion, who(user));
+    await audit(user, 'payroll.master_save', vaultId, { version, people: p.people, reason: p.reason });
     return { version };
   });
 }

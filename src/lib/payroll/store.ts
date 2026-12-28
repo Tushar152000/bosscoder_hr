@@ -3,6 +3,7 @@ import { adminDb, FieldValue } from '@/lib/firebase/admin';
 import { HR } from '@/lib/firebase/collections';
 import type {
   PayrollDraftBox,
+  PayrollMasterBox,
   PayrollMember,
   PayrollMemberEnrolment,
   PayrollRun,
@@ -34,6 +35,7 @@ const vaultRef = (vaultId: string) => adminDb.collection(HR.payrollVaults).doc(v
 const membersCol = (vaultId: string) => vaultRef(vaultId).collection('members');
 const runsCol = (vaultId: string) => vaultRef(vaultId).collection('runs');
 const draftsCol = (vaultId: string) => vaultRef(vaultId).collection('drafts');
+const masterRef = (vaultId: string) => vaultRef(vaultId).collection('master').doc('current');
 const slipMonthsCol = (vaultId: string, employeeId: string) =>
   vaultRef(vaultId).collection('employees').doc(employeeId).collection('months');
 const payslipKeysCol = (vaultId: string) => vaultRef(vaultId).collection('payslipKeys');
@@ -328,6 +330,34 @@ export async function putDraft(
     const snap = await tx.get(ref);
     const current = snap.exists ? (snap.get('version') as number) ?? 1 : 0;
     if (current !== expectedVersion) throw new Error('DRAFT_CHANGED');
+    tx.set(ref, {
+      box,
+      sizeBytes,
+      version: current + 1,
+      updatedByEmail: by.email,
+      updatedByUid: by.uid,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return current + 1;
+  });
+}
+
+// ─── Salary master ───────────────────────────────────────────────────────────
+
+export async function getMaster(vaultId: string): Promise<PayrollMasterBox | null> {
+  const snap = await masterRef(vaultId).get();
+  if (!snap.exists) return null;
+  const d = snap.data()!;
+  return { box: d.box, version: d.version ?? 1, updatedAt: ms(d.updatedAt), updatedByEmail: d.updatedByEmail ?? '' };
+}
+
+/** Saves the master only if nobody saved over the version the caller started from. */
+export async function putMaster(vaultId: string, box: SealedBox, sizeBytes: number, expectedVersion: number, by: Who): Promise<number> {
+  return adminDb.runTransaction(async (tx) => {
+    const ref = masterRef(vaultId);
+    const snap = await tx.get(ref);
+    const current = snap.exists ? (snap.get('version') as number) ?? 1 : 0;
+    if (current !== expectedVersion) throw new Error('MASTER_CHANGED');
     tx.set(ref, {
       box,
       sizeBytes,

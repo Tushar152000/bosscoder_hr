@@ -114,6 +114,7 @@ const AAD = {
   recovery: (vaultId: string) => `payroll|${vaultId}|recovery`,
   run: (vaultId: string, month: string) => `payroll|${vaultId}|run|${month}`,
   draft: (vaultId: string, month: string) => `payroll|${vaultId}|draft|${month}`,
+  master: (vaultId: string) => `payroll|${vaultId}|salary-master`,
   slipHr: (vaultId: string, employeeId: string, month: string) => `payroll|${vaultId}|slip|${employeeId}|${month}|hr`,
   slipSelf: (vaultId: string, employeeId: string, month: string, keyId: string) =>
     `payroll|${vaultId}|slip|${employeeId}|${month}|self|${keyId}`,
@@ -495,6 +496,15 @@ export function encryptDraft(vaultKey: CryptoKey, vaultId: string, month: string
 
 export function decryptDraft<T>(vaultKey: CryptoKey, vaultId: string, month: string, box: SealedBox): Promise<T> {
   return openPadded<T>(vaultKey, box, AAD.draft(vaultId, month));
+}
+
+/** The salary master: each person's fixed salary, PF and TDS, which every new month starts from. */
+export function encryptMaster(vaultKey: CryptoKey, vaultId: string, payload: unknown) {
+  return sealPadded(vaultKey, payload, AAD.master(vaultId));
+}
+
+export function decryptMaster<T>(vaultKey: CryptoKey, vaultId: string, box: SealedBox): Promise<T> {
+  return openPadded<T>(vaultKey, box, AAD.master(vaultId));
 }
 
 // ─── Payslips ─────────────────────────────────────────────────────────────────

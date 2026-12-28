@@ -42,6 +42,7 @@ export type AuditAction =
   | 'payroll.recovery_rotate'
   | 'payroll.upload'
   | 'payroll.draft_save'
+  | 'payroll.master_save'
   | 'payroll.view'
   | 'payroll.view_person'
   | 'payroll.payslips_share'
