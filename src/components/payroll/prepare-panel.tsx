@@ -50,6 +50,7 @@ import {
   type CarryForward,
   type DraftRow,
   type PayKind,
+  pfOf,
   type PayrollDraft,
   type RowResult,
 } from '@/lib/payroll/prepare';
@@ -1013,12 +1014,12 @@ function PayrollTable({
     col('Total earnings', inr(earningsOf));
   } else if (step === 'deductions') {
     col(intern ? 'Invoice (incl. 2% TDS)' : 'Gross pay', inr((_, x) => x.gross));
-    if (!intern) col('PF (employee)', inr((r) => r.pfEmployee));
+    if (!intern) col('PF (employee)', inr((r) => pfOf(r).employee));
     col(intern ? 'TDS 2%' : 'TDS', inr((_, x) => x.tds));
     col('Asset deduction', inr((r) => r.assetDeduction));
     col('Advance salary', inr((r) => r.advance));
     col('Total deductions', inr((_, x) => x.totalDeductions));
-    if (!intern) col('PF (employer)', inr((r) => r.pfEmployer));
+    if (!intern) col('PF (employer)', inr((r) => pfOf(r).employer));
     col('Net pay', inr((_, x) => x.net));
   } else {
     col('Paid days');
@@ -1116,7 +1117,8 @@ const Row = memo(function Row({
     `= ${formatINR(earningsOf(row, result))}`,
   ].filter(Boolean);
   const deductionLines = [
-    !intern && row.pfEmployee ? `PF (employee)  ${formatINR(row.pfEmployee)}` : '',
+    !intern && pfOf(row).employee ? `PF (employee)  ${formatINR(pfOf(row).employee)}` : '',
+    !intern && row.noPf ? 'No PF — not enrolled' : '',
     result.tds ? `${intern ? 'TDS 2%' : 'TDS'}  ${formatINR(result.tds)}` : '',
     row.assetDeduction ? `Asset deduction  ${formatINR(row.assetDeduction)}` : '',
     row.advance ? `Advance salary  ${formatINR(row.advance)}` : '',
@@ -1239,7 +1241,26 @@ const Row = memo(function Row({
           {money(result.gross)}
           {!intern && (
             <Td right>
-              <Num value={row.pfEmployee} onChange={(v) => set({ pfEmployee: v })} disabled={off} />
+              <div className="flex items-center justify-end gap-2">
+                <Tooltip content={row.noPf ? 'PF is off for this person — tick to deduct PF again' : 'PF is deducted — untick if they aren’t enrolled in PF'}>
+                  <label className="flex cursor-pointer items-center gap-1 text-[12px] font-medium text-slate-500">
+                    <input
+                      type="checkbox"
+                      className="h-3.5 w-3.5 accent-[#0C447C]"
+                      checked={!row.noPf}
+                      disabled={off}
+                      onChange={(e) => set({ noPf: !e.target.checked })}
+                      aria-label={`PF for ${row.name}`}
+                    />
+                    PF
+                  </label>
+                </Tooltip>
+                {row.noPf ? (
+                  <span className="w-[92px] text-right text-[13px] text-slate-400">No PF</span>
+                ) : (
+                  <Num value={row.pfEmployee} onChange={(v) => set({ pfEmployee: v })} disabled={off} />
+                )}
+              </div>
             </Td>
           )}
           {intern ? (
@@ -1258,7 +1279,11 @@ const Row = memo(function Row({
           {explained(formatINR(result.totalDeductions), deductionLines)}
           {!intern && (
             <Td right>
-              <Num value={row.pfEmployer} onChange={(v) => set({ pfEmployer: v })} disabled={off} />
+              {row.noPf ? (
+                <span className="text-[13px] text-slate-400">—</span>
+              ) : (
+                <Num value={row.pfEmployer} onChange={(v) => set({ pfEmployer: v })} disabled={off} />
+              )}
             </Td>
           )}
           {net}
@@ -1367,7 +1392,7 @@ const COLUMN_HELP: Record<string, string> = {
   'Gross pay': 'Total earnings for the month, before any deductions.',
   'Invoice (incl. 2% TDS)': 'The intern’s invoice: what they should receive ÷ 0.98, so 2% TDS leaves the agreed amount (₹15,000 → ₹15,306).',
   Invoice: 'The intern’s invoice: what they should receive ÷ 0.98, so 2% TDS leaves the agreed amount.',
-  'PF (employee)': 'The employee’s PF contribution, taken from their pay.',
+  'PF (employee)': 'The employee’s PF contribution, taken from their pay. Untick PF for anyone not enrolled — both PF amounts then count as ₹0, and it stays off in the next months until ticked again.',
   TDS: 'Income tax deducted at source this month.',
   'TDS 2%': '2% TDS on the intern’s invoice — worked out automatically.',
   'Asset deduction': 'Only when HR has decided to recover the cost of an asset. Having a laptop on its own doesn’t reduce pay.',

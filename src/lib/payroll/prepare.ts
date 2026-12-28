@@ -51,6 +51,11 @@ export interface DraftRow {
   referral: number;
   pfEmployee: number;
   pfEmployer: number;
+  /**
+   * Not enrolled in PF: both PF amounts count as 0 (they're kept, so switching PF back on restores
+   * them). Carries forward to the next month. Absent on older drafts, which means PF is on.
+   */
+  noPf?: boolean;
   /** Full-time only; for interns TDS is worked out from the invoice. */
   tds: number;
   assetDeduction: number;
@@ -110,6 +115,11 @@ export function employedIn(month: string, ref: PayrollEmployeeRef): boolean {
   return notEmployedDays(month, ref.joiningDate, ref.exitDate) < daysInMonth(month);
 }
 
+/** The PF amounts that actually apply: none for interns or anyone with PF switched off. */
+export function pfOf(row: Pick<DraftRow, 'kind' | 'noPf' | 'pfEmployee' | 'pfEmployer'>): { employee: number; employer: number } {
+  return row.kind === 'intern' || row.noPf ? { employee: 0, employer: 0 } : { employee: row.pfEmployee, employer: row.pfEmployer };
+}
+
 export function computeRow(row: DraftRow, month: string): RowResult {
   const dim = daysInMonth(month);
   const paidDays = Math.max(0, dim - row.lopDays - row.notEmployedDays);
@@ -125,7 +135,7 @@ export function computeRow(row: DraftRow, month: string): RowResult {
   }
 
   const gross = prorated + row.incentive + row.additional + row.referral;
-  const totalDeductions = row.pfEmployee + row.tds + row.assetDeduction + row.advance;
+  const totalDeductions = pfOf(row).employee + row.tds + row.assetDeduction + row.advance;
   return {
     daysInMonth: dim,
     paidDays,
@@ -140,7 +150,7 @@ export function computeRow(row: DraftRow, month: string): RowResult {
 }
 
 /** What carries from one month to the next. */
-export type CarryForward = Pick<DraftRow, 'fixedPay' | 'pfEmployee' | 'pfEmployer' | 'tds'>;
+export type CarryForward = Pick<DraftRow, 'fixedPay' | 'pfEmployee' | 'pfEmployer' | 'tds' | 'noPf'>;
 
 /** A fresh row for someone, carrying fixed pay, PF and TDS forward from last month. */
 export function newRow(month: string, ref: PayrollEmployeeRef, previous?: CarryForward): DraftRow {
@@ -164,6 +174,7 @@ export function newRow(month: string, ref: PayrollEmployeeRef, previous?: CarryF
     pfEmployee: kind === 'intern' ? 0 : (previous?.pfEmployee ?? 0),
     pfEmployer: kind === 'intern' ? 0 : (previous?.pfEmployer ?? 0),
     tds: kind === 'intern' ? 0 : (previous?.tds ?? 0),
+    ...(kind !== 'intern' && previous?.noPf ? { noPf: true } : {}),
     assetDeduction: 0,
     advance: 0,
     note: '',
@@ -191,7 +202,7 @@ export function carryFromRegister(
   const fixed = find(/^fixed\s*(salary|pay)/i);
   const payDays = find(/^(pay|paid|payable)\s*days$/i);
   const lop = find(/^lop(\s*days)?$|loss\s*of\s*pay/i);
-  const pfEe = find(/\bpf\b|provident/i, /employer/i);
+  const pfEe = find(/\bpf\b|provident/i, /employer|applicable|includ|enrol|opt/i);
   const pfEr = find(/(\bpf\b|provident).*employer|employer.*(\bpf\b|provident)/i);
   const tds = find(/^tds$|\btds\b|income\s*tax/i, /top-?up/i);
   const num = (row: string[], i: number) => (i >= 0 ? (parseAmount(row[i] ?? '') ?? 0) : 0);
@@ -278,8 +289,8 @@ export function sheetRow(row: DraftRow, month: string): string[] {
     n(row.referral),
     intern ? n(r.topUp) : '',
     n(r.gross),
-    intern ? '' : n(row.pfEmployee),
-    intern ? '' : n(row.pfEmployer),
+    intern ? '' : n(pfOf(row).employee),
+    intern ? '' : n(pfOf(row).employer),
     n(r.tds),
     n(row.assetDeduction),
     n(row.advance),
@@ -299,7 +310,7 @@ export function draftToSheet(draft: PayrollDraft, kinds?: PayKind[]): { headers:
 
 // ─── HR's own sheet: import into the table, or download a template ───────────
 
-type ImportField = Exclude<keyof DraftRow, 'employeeId' | 'employeeCode' | 'name' | 'email' | 'department' | 'designation' | 'kind' | 'skip' | 'notEmployedDays'>;
+type ImportField = Exclude<keyof DraftRow, 'employeeId' | 'employeeCode' | 'name' | 'email' | 'department' | 'designation' | 'kind' | 'skip' | 'notEmployedDays' | 'noPf'>;
 
 /** Columns HR's sheet may have, and which field each fills. First match wins. */
 const IMPORT_FIELDS: { field: ImportField; label: string; re: RegExp; not?: RegExp }[] = [
@@ -321,6 +332,14 @@ const IMPORT_FIELDS: { field: ImportField; label: string; re: RegExp; not?: RegE
   { field: 'note', label: 'Note', re: /^(note|notes|remarks?|comments?)$/i },
 ];
 const TEXT_FIELDS = new Set<ImportField>(['additionalType', 'note']);
+const PF_FLAG_HEADER = /^pf\s*(applicable|included|enrolled|opted\s*in|deducted)\??$|^(has|include|includes)\s*pf\??$/i;
+
+function parseYesNo(raw: string): boolean | null {
+  const v = raw.trim().toLowerCase();
+  if (/^(y|yes|true|1|on)$/.test(v)) return true;
+  if (/^(n|no|false|0|off)$/.test(v)) return false;
+  return null;
+}
 
 /**
  * Fills the month's table from HR's sheet. People are matched by Employee ID,
@@ -339,6 +358,8 @@ export function importSheet(draft: PayrollDraft, headers: string[], csvRows: str
       found.push({ ...f, col });
     }
   }
+  // "PF Applicable: Yes / No" switches PF on or off for that person.
+  const pfFlagCol = headers.findIndex((h, i) => !used.has(i) && PF_FLAG_HEADER.test(h.trim()));
   const paidDaysCol = found.some((f) => f.field === 'lopDays')
     ? -1
     : headers.findIndex((h) => /^(paid|pay|payable|working)\s*days$/i.test(h.trim()));
@@ -366,6 +387,10 @@ export function importSheet(draft: PayrollDraft, headers: string[], csvRows: str
         (patch as Record<string, unknown>)[f.field] = f.field === 'lopDays' ? Math.min(n, daysInMonth(draft.month)) : Math.round(n);
       }
     }
+    if (pfFlagCol >= 0 && current.kind !== 'intern') {
+      const flag = parseYesNo(row[pfFlagCol] ?? '');
+      if (flag !== null) patch.noPf = !flag;
+    }
     if (paidDaysCol >= 0) {
       const paid = parseAmount(row[paidDaysCol] ?? '');
       if (paid !== null) patch.lopDays = Math.max(0, daysInMonth(draft.month) - current.notEmployedDays - paid);
@@ -375,6 +400,7 @@ export function importSheet(draft: PayrollDraft, headers: string[], csvRows: str
 
   const rows = draft.rows.map((r) => (changes.has(r.employeeId) ? { ...r, ...changes.get(r.employeeId) } : r));
   const labels = found.map((f) => f.label);
+  if (pfFlagCol >= 0) labels.push('PF applicable');
   if (paidDaysCol >= 0) labels.push('Paid days → LOP');
   return { rows, updated: changes.size, columns: labels, unmatched, notOnPayroll };
 }
@@ -391,6 +417,7 @@ export const TEMPLATE_HEADERS = [
   'Additional Amount',
   'Additional Type',
   'Referral Bonus',
+  'PF Applicable',
   'PF Employee',
   'PF Employer',
   'TDS',
@@ -418,6 +445,7 @@ export function draftTemplate(draft: PayrollDraft): { headers: string[]; rows: s
         n(r.additional),
         r.additionalType,
         n(r.referral),
+        r.kind === 'intern' ? '' : r.noPf ? 'No' : 'Yes',
         r.kind === 'intern' ? '' : n(r.pfEmployee),
         r.kind === 'intern' ? '' : n(r.pfEmployer),
         r.kind === 'intern' ? '' : n(r.tds),
