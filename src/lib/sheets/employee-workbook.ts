@@ -322,15 +322,15 @@ const fillOf = (m: Mark) => (m ? MARK_FILL[m] : undefined);
 const personLine = (r: Row) =>
   r.cells.map((v, i) => cell(v, { fill: fillOf(r.marks[i]), date: i === JOINED || i === LAST_DAY }, VALIDATION[i]));
 
-const TEAM_HEADERS = ['Emp ID', 'Name', 'Designation', 'Works for', 'Charter', 'Joining Date', 'Status'];
+const TEAM_HEADERS = ['Emp ID', 'Name', 'Designation', 'Works for', 'Charter', 'Joining Date', 'Status', 'On HR Dashboard'];
 const TEAM_COLUMNS = [ID, NAME, DESIGNATION, COMPANY, CHARTER, JOINED, STATUS];
 
 function teamView(employees: Row[]): CellData[][] {
   const last = Math.max(employees.length + 1, 2);
   const range = (col: string) => `Employees!$${col}$2:$${col}$${last}`;
-  const heading = (label: string, s: Style) => bordered(line([label, '', '', '', '', '', ''], { ...s, bold: true }), true);
+  const heading = (label: string, s: Style) => bordered(line([label, '', '', '', '', '', '', ''], { ...s, bold: true }), true);
   const count = (label: string, formula: string, fill: string) =>
-    bordered(line(['', label, formula, '', '', '', ''], { bold: true, fill, align: 'CENTER' }), false);
+    bordered(line(['', label, formula, '', '', '', '', ''], { bold: true, fill, align: 'CENTER' }), false);
   const out: CellData[][] = [bordered(line(TEAM_HEADERS, { bold: true, color: 'FFFFFF', fill: NAVY, align: 'CENTER' }), false)];
   for (const company of ['BCA', 'BST']) {
     const here = employees.filter((r) => r.cells[COUNTED] === company);
@@ -338,10 +338,11 @@ function teamView(employees: Row[]): CellData[][] {
     for (const team of new Set(here.map((r) => text(r.cells[TEAM])))) {
       out.push(heading(team || 'No department', { fill: TEAM_BLUE }));
       for (const r of here.filter((x) => text(x.cells[TEAM]) === team)) {
-        out.push(bordered(TEAM_COLUMNS.map((c) => cell(
-          r.notInPortal && c === STATUS ? 'Not on HR dashboard' : r.cells[c],
-          { fill: r.notInPortal ? RED : fillOf(r.marks[c]), date: c === JOINED, align: 'CENTER' },
-        )), false));
+        const fill = r.notInPortal ? RED : undefined;
+        out.push(bordered([
+          ...TEAM_COLUMNS.map((c) => cell(r.cells[c], { fill: fill ?? fillOf(r.marks[c]), date: c === JOINED, align: 'CENTER' })),
+          cell(r.notInPortal ? 'Not present' : 'Present', { fill, align: 'CENTER' }),
+        ], false));
       }
       out.push(count(`${team || 'No department'} count`, `=COUNTIFS(${range('J')},"${company}",${range('E')},"${team.replace(/"/g, '""')}")`, GREY));
     }
@@ -391,7 +392,7 @@ function rulesTab(): object[][] {
 interface Tab { title: string; widths: number[]; rowHeight?: number; frozenRows: number; frozenCols?: number; hideGrid?: boolean; hidden?: boolean; filter?: boolean; once?: boolean }
 const PERSON_WIDTHS = [75, 173, 285, 257, 138, 82, 173, 152, 103, 89, 100, 131];
 export const TABS: Tab[] = [
-  { title: 'Team view', widths: [100, 210, 290, 100, 190, 130, 160], rowHeight: 30, frozenRows: 1, frozenCols: 2, hideGrid: true },
+  { title: 'Team view', widths: [100, 210, 290, 100, 190, 130, 130, 160], rowHeight: 30, frozenRows: 1, frozenCols: 2, hideGrid: true },
   { title: 'Employees', widths: PERSON_WIDTHS, frozenRows: 1, frozenCols: 2, hideGrid: true, hidden: true, filter: true },
   { title: 'Left', widths: PERSON_WIDTHS, frozenRows: 1, frozenCols: 2, hideGrid: true, hidden: true },
   { title: 'Changes', widths: [103, 75, 173, 145, 229, 243, 145], frozenRows: 1, hideGrid: true, hidden: true },
