@@ -9,7 +9,10 @@
  *   Changes     one line per move, new designation or corrected value
  *   Rules       what goes in each column (written once, then left alone)
  *   To fix      gaps found in the data, plus any rows people add themselves
- *   Lists       hidden; feeds the Department dropdown
+ *   Lists       feeds the Department dropdown
+ *
+ * Only Team view is shown; the rest are created hidden (View → Hidden sheets). They
+ * must stay: Team view counts from Employees, and Left and Changes hold the history.
  *
  * Yellow = missing or doubtful, HR has to fill it. Blue = the portal's spelling was
  * changed to fit the fixed lists.
@@ -263,9 +266,11 @@ const rgb = (hex: string): Rgb => ({
 const NAVY = '1F3A5F', TEAM_BLUE = 'DCE6F1', GREY = 'F2F2F2', YELLOW = 'FFF2A8', BLUE = 'CFE8FF', NOTE = '595959';
 const MARK_FILL = { missing: YELLOW, adjusted: BLUE };
 
+interface CellData { userEnteredValue?: object; userEnteredFormat: object; dataValidation?: object }
+
 interface Style { bold?: boolean; italic?: boolean; size?: number; color?: string; fill?: string; align?: 'LEFT'; date?: boolean; wrap?: boolean }
 
-function cell(value: Cell, s: Style = {}, dataValidation?: object): object {
+function cell(value: Cell, s: Style = {}, dataValidation?: object): CellData {
   const userEnteredValue =
     value === null || value === '' ? undefined
     : typeof value === 'number' ? { numberValue: value }
@@ -284,6 +289,10 @@ function cell(value: Cell, s: Style = {}, dataValidation?: object): object {
     ...(dataValidation ? { dataValidation } : {}),
   };
 }
+const EDGE = { style: 'SOLID', color: rgb('A6A6A6') };
+const bordered = (c: CellData) => ({
+  ...c, userEnteredFormat: { ...c.userEnteredFormat, borders: { top: EDGE, bottom: EDGE, left: EDGE, right: EDGE } },
+});
 const line = (values: Cell[], s: Style = {}) => values.map((v) => cell(v, s));
 const header = (names: string[]) => line(names, { bold: true, color: 'FFFFFF', fill: NAVY });
 const note = (s: string) => [cell(s, { italic: true, color: NOTE })];
@@ -306,15 +315,15 @@ const personLine = (r: Row) =>
 const TEAM_HEADERS = ['Emp ID', 'Name', 'Designation', 'Works for', 'Charter', 'Joining Date', 'Status'];
 const TEAM_COLUMNS = [ID, NAME, DESIGNATION, COMPANY, CHARTER, JOINED, STATUS];
 
-function teamView(employees: Row[], updatedLabel: string): object[][] {
+function teamView(employees: Row[], updatedLabel: string): CellData[][] {
   const last = Math.max(employees.length + 1, 2);
   const range = (col: string) => `Employees!$${col}$2:$${col}$${last}`;
   const band = (label: string, s: Style) => line([label, '', '', '', '', '', ''], s);
   const count = (label: string, formula: string, fill: string) =>
     ['', label, formula, '', '', '', ''].map((v, i) => cell(v, { bold: true, fill, align: i === 2 ? 'LEFT' : undefined }));
-  const out: object[][] = [
+  const out: CellData[][] = [
     line(['Team view: department-wise list and head count'], { bold: true, size: 13 }),
-    note(`Updated from the HR Portal on ${updatedLabel}. Counts come from the Employees tab.`),
+    note(`Updated from the HR Portal on ${updatedLabel}.`),
     [],
     header(TEAM_HEADERS),
   ];
@@ -331,7 +340,8 @@ function teamView(employees: Row[], updatedLabel: string): object[][] {
     out.push(count(`${company} count`, `=COUNTIFS(${range('J')},"${company}")`, TEAM_BLUE), []);
   }
   out.push(count('Everyone', `=COUNTA(${range('B')})`, TEAM_BLUE));
-  return out;
+  // Borders on the table only: not the title lines, nor the blank row between companies.
+  return out.map((row, i) => (i < 3 ? row : row.map(bordered)));
 }
 
 const RULES: string[][] = [
@@ -375,11 +385,11 @@ interface Tab { title: string; widths: number[]; frozenRows: number; frozenCols?
 const PERSON_WIDTHS = [75, 173, 285, 257, 138, 82, 173, 152, 103, 89, 100, 131];
 export const TABS: Tab[] = [
   { title: 'Team view', widths: [89, 187, 271, 89, 173, 110, 100], frozenRows: 4, frozenCols: 2, hideGrid: true },
-  { title: 'Employees', widths: PERSON_WIDTHS, frozenRows: 1, frozenCols: 2, hideGrid: true, filter: true },
-  { title: 'Left', widths: PERSON_WIDTHS, frozenRows: 1, frozenCols: 2, hideGrid: true },
-  { title: 'Changes', widths: [103, 75, 173, 145, 229, 243, 145], frozenRows: 1, hideGrid: true },
-  { title: 'Rules', widths: [159, 369, 439], frozenRows: 0, hideGrid: true, once: true },
-  { title: 'To fix', widths: [47, 355, 439, 173, 425], frozenRows: 1, hideGrid: true },
+  { title: 'Employees', widths: PERSON_WIDTHS, frozenRows: 1, frozenCols: 2, hideGrid: true, hidden: true, filter: true },
+  { title: 'Left', widths: PERSON_WIDTHS, frozenRows: 1, frozenCols: 2, hideGrid: true, hidden: true },
+  { title: 'Changes', widths: [103, 75, 173, 145, 229, 243, 145], frozenRows: 1, hideGrid: true, hidden: true },
+  { title: 'Rules', widths: [159, 369, 439], frozenRows: 0, hideGrid: true, hidden: true, once: true },
+  { title: 'To fix', widths: [47, 355, 439, 173, 425], frozenRows: 1, hideGrid: true, hidden: true },
   { title: 'Lists', widths: [173], frozenRows: 0, hidden: true },
 ];
 
