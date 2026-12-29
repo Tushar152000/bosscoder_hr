@@ -9,8 +9,6 @@ import type { DocumentType } from '@/lib/firestore/documents';
 import { revalidatePath } from 'next/cache';
 import { isValidMobile, toE164 } from '@/lib/phone';
 import { writeAuditLog } from '@/lib/audit';
-import { syncEmployeeToSheet } from '@/lib/sheets/employee-sheet';
-import type { EmployeeStored } from '@/types/employee';
 
 export async function updateDobAction(formData: FormData): Promise<void> {
   const user = await requireUser();
@@ -141,7 +139,7 @@ export async function deleteDocumentAction(formData: FormData): Promise<void> {
   revalidatePath('/settings/account');
 }
 
-/** Save your own mobile number (Settings → Account). Also updates the founders' sheet. */
+/** Save your own mobile number (Settings → Account). */
 export async function updateMyPhoneAction(
   phone: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -160,21 +158,6 @@ export async function updateMyPhoneAction(
     action: 'employee.update',
     resource: { type: 'employee', id: ref.id },
     metadata: { field: 'phone', self: true },
-  });
-
-  const e = (await ref.get()).data() as EmployeeStored;
-  await syncEmployeeToSheet({
-    employeeId: ref.id,
-    employeeCode: e.employeeCode ?? null,
-    displayName: e.displayName,
-    email: e.email,
-    phone: e164,
-    designation: e.designation,
-    department: e.department,
-    company: e.company ?? null,
-    charter: e.charter ?? null,
-    payrollCompany: e.payrollCompany ?? null,
-    joiningDate: e.joiningDate.toDate(),
   });
 
   revalidatePath('/settings/account');

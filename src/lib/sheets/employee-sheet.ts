@@ -1,44 +1,27 @@
 import 'server-only';
 import crypto from 'crypto';
-import type { EmployeePublic } from '@/types/employee';
-
-/** What the sheet needs from an employee record. */
-export type SheetEmployee = Pick<
-  EmployeePublic,
-  | 'employeeId' | 'employeeCode' | 'displayName' | 'email' | 'phone' | 'designation' | 'department'
-  | 'company' | 'charter' | 'payrollCompany' | 'joiningDate'
->;
+import { adminDb } from '@/lib/firebase/admin';
+import { HR } from '@/lib/firebase/collections';
+import { leaveDates } from '@/lib/leave-days';
+import { isValidMobile } from '@/lib/phone';
+import { HALF_DAY_LEAVE_TYPES, type LeaveRequest } from '@/types/attendance';
+import type { EmployeeStored } from '@/types/employee';
+import { buildWorkbook, workbookRequests, type Cell, type WorkbookData, type WorkbookEmployee, type WorkbookState } from './employee-workbook';
 
 /**
- * Keeps the founders' "BossCoder + BST employees" Google Sheet in step with the
- * HR dashboard: every create / edit / onboarding save upserts that employee's row.
- *
- * Sheet columns (row 1 is the header):
- *   A Emp ID | B Name | C Email | D Phone number | E Designation | F Department |
- *   G Company | H Charter | I Payroll Run Company | J Joining Date (YYYY-MM-DD)
- *
- * Rows are in joining-date order (scripts/sync-employee-sheet.mjs sorts them); a
- * new hire is appended, which keeps that order.
- *
- * The dashboard overwrites A–F. G–I are written from the dashboard too, but a
- * value the dashboard doesn't have yet leaves what's in the cell.
- *
- * Emp ID is the Razorpay payroll ID, or a dashboard one (HR001…) for someone
- * without it; a record with neither shows its internal ID.
- * A row is found by Emp ID, or failing that by email (column C), so a row typed
- * in by hand gets claimed rather than duplicated.
+ * Keeps the founders' "Bosscoder + BST Employee Data" Google Sheet in step with the
+ * HR portal. Every create / edit / exit rewrites the workbook from hr_employees, and
+ * so does the morning cron (it refreshes who is on leave). What each tab holds, and
+ * the few cells people may type in, is described in employee-workbook.ts.
  *
  * Auth: the Firebase service account (FIREBASE_SERVICE_ACCOUNT). The sheet must be
  * shared with that account's client_email as Editor.
  *
  *   EMPLOYEE_SHEET_ID   Spreadsheet ID. Defaults to the founders' sheet; "off" disables.
- *
- * Failures are logged, never thrown: the sheet being unreachable must not stop
- * HR from saving an employee.
  */
 
 const DEFAULT_SHEET_ID = '1EwuEBQniECgN_jBLKFE_ez9RH7ngoYPk6kVbonb_qpM';
-const TIMEOUT_MS = 8000;
+const TIMEOUT_MS = 15_000;
 const API = 'https://sheets.googleapis.com/v4/spreadsheets';
 
 function sheetId(): string | null {
@@ -99,91 +82,105 @@ async function sheets(path: string, init: RequestInit = {}): Promise<Response> {
   });
 }
 
-/** The first tab (gid 0): its title quoted for A1 notation, and its numeric id. */
-let cachedTab: { a1: string; id: number } | null = null;
-async function firstTab(): Promise<{ a1: string; id: number }> {
-  if (cachedTab) return cachedTab;
-  const res = await sheets('?fields=sheets.properties(sheetId,title,index)');
-  const { sheets: tabs } = (await res.json()) as {
-    sheets: { properties: { sheetId: number; title: string; index: number } }[];
+/** "YYYY-MM-DD" in India time; null for a missing date (stored records can lack one). */
+function ymd(ts: FirebaseFirestore.Timestamp | null | undefined): string | null {
+  return ts?.toMillis?.() ? new Date(ts.toMillis() + 330 * 60_000).toISOString().slice(0, 10) : null;
+}
+
+async function loadPeople(today: string): Promise<WorkbookEmployee[]> {
+  const [snap, leave, users] = await Promise.all([
+    adminDb.collection(HR.employees).get(),
+    adminDb.collection(HR.leaveRequests).where('toDate', '>=', today).get(),
+    adminDb.collection(HR.users).select('displayName').get(),
+  ]);
+  // Whole days of approved leave only: half days and WFH are still working days.
+  const away = new Set(
+    leave.docs
+      .map((d) => d.data() as LeaveRequest)
+      .filter((r) => r.status === 'approved' && r.leaveType !== 'wfh' && !HALF_DAY_LEAVE_TYPES.has(r.leaveType) && leaveDates(r).includes(today))
+      .map((r) => r.employeeId),
+  );
+  const userNames = new Map(users.docs.map((d) => [d.id, d.get('displayName') as string | undefined]));
+  return snap.docs.map((d) => {
+    const e = d.data() as EmployeeStored;
+    return {
+      employeeId: d.id,
+      employeeCode: e.employeeCode ?? null,
+      displayName: e.displayName ?? '',
+      email: e.email ?? '',
+      designation: e.designation ?? '',
+      department: e.department ?? '',
+      company: e.company ?? null,
+      charter: e.charter ?? null,
+      payrollCompany: e.payrollCompany ?? null,
+      joiningDate: ymd(e.joiningDate),
+      exitDate: ymd(e.exitDate),
+      status: e.status,
+      phoneOk: !!e.phone && isValidMobile(e.phone),
+      onLeaveToday: away.has(d.id),
+      updatedByName: userNames.get(e.updatedBy) ?? null,
+    };
+  });
+}
+
+type TabInfo = { title: string; sheetId: number; rowCount: number };
+
+async function loadState(): Promise<{ tabs: TabInfo[]; state: WorkbookState | null }> {
+  const meta = (await (await sheets('?fields=sheets.properties(sheetId,title,gridProperties.rowCount)')).json()) as {
+    sheets: { properties: { sheetId: number; title: string; gridProperties: { rowCount: number } } }[];
   };
-  const first = tabs.find((t) => t.properties.sheetId === 0) ?? tabs.sort((a, b) => a.properties.index - b.properties.index)[0];
-  cachedTab = { a1: `'${first.properties.title.replace(/'/g, "''")}'`, id: first.properties.sheetId };
-  return cachedTab;
-}
-async function tab(): Promise<string> {
-  return (await firstTab()).a1;
-}
+  const tabs = meta.sheets.map(({ properties: p }) => ({ title: p.title, sheetId: p.sheetId, rowCount: p.gridProperties.rowCount }));
+  if (!tabs.some((t) => t.title === 'Employees')) return { tabs, state: null };
 
-/** "YYYY-MM-DD" in India time. */
-function ymd(d: Date): string {
-  return new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10);
-}
-
-/** A–J for this employee; G–I fall back to `current` (the row's cells now). */
-function rowFor(e: SheetEmployee, current: string[] = []): string[] {
-  return [
-    e.employeeCode ?? e.employeeId, e.displayName, e.email, e.phone ?? '', e.designation ?? '', e.department ?? '',
-    e.company ?? current[6] ?? '', e.charter ?? current[7] ?? '', e.payrollCompany ?? current[8] ?? '',
-    ymd(e.joiningDate),
-  ];
-}
-
-/** Insert or update one employee's row (columns A–J). Never throws. */
-export async function syncEmployeeToSheet(employee: SheetEmployee): Promise<void> {
-  if (!sheetId()) return;
-  try {
-    const t = await tab();
-    const res = await sheets(`/values/${encodeURIComponent(`${t}!A2:J`)}?majorDimension=ROWS`);
-    const rows = ((await res.json()) as { values?: string[][] }).values ?? [];
-    const email = employee.email.trim().toLowerCase();
-    const ids = new Set([employee.employeeCode, employee.employeeId].filter(Boolean));
-    // ID first (the same email can be on two records); then email, for a row typed by hand.
-    let idx = rows.findIndex((r) => ids.has((r[0] ?? '').trim()));
-    if (idx < 0) idx = rows.findIndex((r) => (r[2] ?? '').trim().toLowerCase() === email);
-
-    if (idx >= 0) {
-      const range = `${t}!A${idx + 2}:J${idx + 2}`;
-      const body = JSON.stringify({ values: [rowFor(employee, rows[idx])] });
-      await sheets(`/values/${encodeURIComponent(range)}?valueInputOption=RAW`, { method: 'PUT', body });
-    } else {
-      await sheets(
-        `/values/${encodeURIComponent(`${t}!A:J`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
-        { method: 'POST', body: JSON.stringify({ values: [rowFor(employee)] }) },
-      );
-    }
-  } catch (e) {
-    console.error('[employee-sheet] sync failed for', employee.employeeId, e instanceof Error ? e.message : e);
-  }
+  const read = async (title: string, columns: string, required: number): Promise<Cell[][]> => {
+    if (!tabs.some((t) => t.title === title)) return [];
+    const range = encodeURIComponent(`'${title}'!A2:${columns}`);
+    const res = await sheets(`/values/${range}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`);
+    const { values = [] } = (await res.json()) as { values?: Cell[][] };
+    return values.filter((r) => String(r[required] ?? '').trim()); // skips blank lines and the note at the bottom
+  };
+  const [employees, left, changes, toFix] = await Promise.all([
+    read('Employees', 'L', 1), read('Left', 'L', 1), read('Changes', 'G', 3), read('To fix', 'E', 1),
+  ]);
+  return { tabs, state: { employees, left, changes, toFix } };
 }
 
 /**
- * Remove an employee's row (they were deleted from the dashboard). Found by Emp ID
- * (payroll ID or internal ID), else by email. Never throws.
+ * Rewrite the workbook and return what was written. Throws on failure.
+ *   seed     starting rows, used only when the Employees tab doesn't exist yet
+ *   dryRun   work everything out, write nothing
  */
-export async function removeEmployeeFromSheet(employee: Pick<SheetEmployee, 'employeeId' | 'employeeCode' | 'email'>): Promise<void> {
-  if (!sheetId()) return;
-  try {
-    const { a1, id } = await firstTab();
-    const res = await sheets(`/values/${encodeURIComponent(`${a1}!A2:C`)}?majorDimension=ROWS`);
-    const rows = ((await res.json()) as { values?: string[][] }).values ?? [];
-    const ids = new Set([employee.employeeCode, employee.employeeId].filter(Boolean));
-    let idx = rows.findIndex((r) => ids.has((r[0] ?? '').trim()));
-    if (idx < 0) {
-      const email = employee.email.trim().toLowerCase();
-      // Only by email when exactly one row has it (the same email can be on two records).
-      const matches = rows.flatMap((r, i) => ((r[2] ?? '').trim().toLowerCase() === email ? [i] : []));
-      if (matches.length === 1) idx = matches[0];
+export async function runEmployeeSheetSync(opts: { seed?: WorkbookState; dryRun?: boolean } = {}): Promise<WorkbookData | null> {
+  if (!sheetId()) return null;
+  const now = new Date();
+  const today = new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
+  const { tabs, state } = await loadState();
+  const people = await loadPeople(today);
+  // An empty read would move everyone to Left.
+  if (!people.length) throw new Error('no employees read');
+
+  const start = state ?? opts.seed ?? { employees: [], left: [], changes: [], toFix: [] };
+  const data = buildWorkbook(people, start, { today, logChanges: !!state });
+  if (opts.dryRun) return data;
+  const updatedLabel = now.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  await sheets(':batchUpdate', { method: 'POST', body: JSON.stringify({ requests: workbookRequests(data, tabs, updatedLabel) }) });
+  return data;
+}
+
+let queue: Promise<void> = Promise.resolve();
+
+/**
+ * Bring the sheet up to date with the portal. Never throws: the sheet being
+ * unreachable must not stop HR from saving an employee. Runs one at a time, so a
+ * slower earlier save can't overwrite a later one.
+ */
+export function syncEmployeeSheet(): Promise<void> {
+  queue = queue.then(async () => {
+    try {
+      await runEmployeeSheetSync();
+    } catch (e) {
+      console.error('[employee-sheet] sync failed:', e instanceof Error ? e.message : e);
     }
-    if (idx < 0) return;
-    const row = idx + 1; // 0-based sheet row: header is row 0, data starts at 1
-    await sheets(':batchUpdate', {
-      method: 'POST',
-      body: JSON.stringify({
-        requests: [{ deleteDimension: { range: { sheetId: id, dimension: 'ROWS', startIndex: row, endIndex: row + 1 } } }],
-      }),
-    });
-  } catch (e) {
-    console.error('[employee-sheet] remove failed for', employee.employeeId, e instanceof Error ? e.message : e);
-  }
+  });
+  return queue;
 }

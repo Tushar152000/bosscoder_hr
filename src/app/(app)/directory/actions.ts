@@ -23,7 +23,7 @@ import { recountCyclesForSubject } from '@/lib/firestore/review-submissions';
 import { saveDocument } from '@/lib/documents/files';
 import { documentOwnerKey, isIdDocType } from '@/lib/documents-config';
 import { deleteOnboarding } from '@/lib/firestore/onboarding';
-import { removeEmployeeFromSheet, syncEmployeeToSheet } from '@/lib/sheets/employee-sheet';
+import { syncEmployeeSheet } from '@/lib/sheets/employee-sheet';
 
 /**
  * If an employee has no reporting manager → promote them to `manager` role.
@@ -159,7 +159,7 @@ export async function createEmployeeAction(input: EmployeeInput): Promise<Action
     const clash = await codeClash(parsed.data.employeeCode);
     if (clash) return { ok: false, error: clash };
     const created = await createEmployee(parsed.data, user.uid);
-    await syncEmployeeToSheet(created);
+    await syncEmployeeSheet();
     const roleMessage = await syncRoleFromManagerId(created.userUid, !!parsed.data.managerId, created.displayName);
     await writeAuditLog({
       actorUid: user.uid,
@@ -197,7 +197,7 @@ export async function updateEmployeeAction(
     // don't let their save wipe what's stored.
     const includeSensitive = await canViewSensitiveFor(user, existing);
     const updated = await updateEmployee(employeeId, parsed.data, user.uid, { includeSensitive });
-    await syncEmployeeToSheet(updated);
+    await syncEmployeeSheet();
     const roleMessage = await syncRoleFromManagerId(updated.userUid, !!parsed.data.managerId, updated.displayName);
     await writeAuditLog({
       actorUid: user.uid,
@@ -220,6 +220,7 @@ export async function deactivateEmployeeAction(employeeId: string): Promise<Acti
 
   try {
     await deactivateEmployee(employeeId, user.uid);
+    await syncEmployeeSheet();
     await writeAuditLog({
       actorUid: user.uid,
       actorEmail: user.email,
@@ -245,7 +246,7 @@ export async function deleteEmployeeAction(employeeId: string): Promise<ActionRe
 
   try {
     await deleteEmployee(employeeId);
-    await removeEmployeeFromSheet(target);
+    await syncEmployeeSheet();
     await deleteOnboarding(employeeId).catch(() => {});
     // Their review forms stay for the record but stop counting — refresh cycle totals.
     await recountCyclesForSubject(employeeId).catch(() => {});

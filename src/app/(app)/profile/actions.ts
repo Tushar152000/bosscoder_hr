@@ -6,7 +6,6 @@ import { getEmployeeByUserUid, updateOwnDetails, type OwnDetailsInput } from '@/
 import { AADHAAR_RE, PAN_RE, UAN_RE } from '@/lib/onboarding/validate';
 import { isValidMobile, toE164 } from '@/lib/phone';
 import { writeAuditLog } from '@/lib/audit';
-import { syncEmployeeToSheet } from '@/lib/sheets/employee-sheet';
 import type { AddressFields } from '@/types/employee';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -93,8 +92,6 @@ export async function updateMyDetailsAction(
   d.previousEmployment.managerPhone = phone(d.previousEmployment.managerPhone);
 
   await updateOwnDetails(me.employeeId, d, user.uid);
-  // Phone is a column in the founders' sheet — keep it in step.
-  if (d.phone && d.phone !== me.phone) await syncEmployeeToSheet({ ...me, phone: d.phone });
   await writeAuditLog({
     actorUid: user.uid,
     actorEmail: user.email,

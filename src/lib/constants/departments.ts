@@ -10,13 +10,17 @@ export const DEPARTMENTS = [
   'Finance',
   'Marketing',
   'Design',
+  'Video Editors',
   'Sales',
+  'Sales Operations',
   'Operations',
   'Product',
   'Technology',
   'Placement',
   'Placement + Tech',
   'Leadership',
+  'Instructor + SDE',
+  'Interns',
 ] as const;
 
 /** Which company someone works for. */

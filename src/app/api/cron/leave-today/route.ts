@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { appBaseUrl } from '@/lib/app-url';
+import { syncEmployeeSheet } from '@/lib/sheets/employee-sheet';
 import { alreadyPostedToday, awayCards, claimToday, isDayOff, istToday, postAwayCards } from '@/lib/leave-today';
 
 export const runtime = 'nodejs';
@@ -26,6 +27,9 @@ export async function POST(req: NextRequest) {
   const url = new URL(req.url);
   const dryRun = url.searchParams.get('dryRun') === '1';
   const force = url.searchParams.get('force') === '1';
+
+  // Who is on leave changes daily, so refresh the founders' employee sheet too.
+  if (!dryRun) await syncEmployeeSheet();
 
   const today = istToday();
   if (isDayOff(today)) return NextResponse.json({ ok: true, skipped: 'day off', today });
