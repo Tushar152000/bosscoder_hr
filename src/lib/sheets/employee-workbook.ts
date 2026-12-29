@@ -268,7 +268,7 @@ const MARK_FILL = { missing: YELLOW, adjusted: BLUE };
 
 interface CellData { userEnteredValue?: object; userEnteredFormat: object; dataValidation?: object }
 
-interface Style { bold?: boolean; italic?: boolean; size?: number; color?: string; fill?: string; align?: 'LEFT'; date?: boolean; wrap?: boolean }
+interface Style { bold?: boolean; italic?: boolean; size?: number; color?: string; fill?: string; align?: 'LEFT' | 'CENTER'; date?: boolean; wrap?: boolean }
 
 function cell(value: Cell, s: Style = {}, dataValidation?: object): CellData {
   const userEnteredValue =
@@ -283,16 +283,26 @@ function cell(value: Cell, s: Style = {}, dataValidation?: object): CellData {
       verticalAlignment: s.wrap ? 'TOP' : 'MIDDLE',
       wrapStrategy: s.wrap ? 'WRAP' : 'OVERFLOW_CELL',
       ...(s.fill ? { backgroundColor: rgb(s.fill) } : {}),
-      ...(s.align || s.date ? { horizontalAlignment: 'LEFT' } : {}),
+      ...(s.align || s.date ? { horizontalAlignment: s.align ?? 'LEFT' } : {}),
       ...(s.date ? { numberFormat: { type: 'DATE', pattern: 'd mmm yyyy' } } : {}),
     },
     ...(dataValidation ? { dataValidation } : {}),
   };
 }
 const EDGE = { style: 'SOLID', color: rgb('A6A6A6') };
-const bordered = (c: CellData) => ({
-  ...c, userEnteredFormat: { ...c.userEnteredFormat, borders: { top: EDGE, bottom: EDGE, left: EDGE, right: EDGE } },
-});
+/** Boxes every cell; a heading row gets one box around the whole row. */
+const bordered = (row: CellData[], heading: boolean): CellData[] =>
+  row.map((c, i) => ({
+    ...c,
+    userEnteredFormat: {
+      ...c.userEnteredFormat,
+      borders: {
+        top: EDGE, bottom: EDGE,
+        ...(!heading || i === 0 ? { left: EDGE } : {}),
+        ...(!heading || i === row.length - 1 ? { right: EDGE } : {}),
+      },
+    },
+  }));
 const line = (values: Cell[], s: Style = {}) => values.map((v) => cell(v, s));
 const header = (names: string[]) => line(names, { bold: true, color: 'FFFFFF', fill: NAVY });
 const note = (s: string) => [cell(s, { italic: true, color: NOTE })];
@@ -315,33 +325,27 @@ const personLine = (r: Row) =>
 const TEAM_HEADERS = ['Emp ID', 'Name', 'Designation', 'Works for', 'Charter', 'Joining Date', 'Status'];
 const TEAM_COLUMNS = [ID, NAME, DESIGNATION, COMPANY, CHARTER, JOINED, STATUS];
 
-function teamView(employees: Row[], updatedLabel: string): CellData[][] {
+function teamView(employees: Row[]): CellData[][] {
   const last = Math.max(employees.length + 1, 2);
   const range = (col: string) => `Employees!$${col}$2:$${col}$${last}`;
-  const band = (label: string, s: Style) => line([label, '', '', '', '', '', ''], s);
+  const heading = (label: string, s: Style) => bordered(line([label, '', '', '', '', '', ''], { ...s, bold: true }), true);
   const count = (label: string, formula: string, fill: string) =>
-    ['', label, formula, '', '', '', ''].map((v, i) => cell(v, { bold: true, fill, align: i === 2 ? 'LEFT' : undefined }));
-  const out: CellData[][] = [
-    line(['Team view: department-wise list and head count'], { bold: true, size: 13 }),
-    note(`Updated from the HR Portal on ${updatedLabel}.`),
-    [],
-    header(TEAM_HEADERS),
-  ];
+    bordered(line(['', label, formula, '', '', '', ''], { bold: true, fill, align: 'CENTER' }), false);
+  const out: CellData[][] = [bordered(line(TEAM_HEADERS, { bold: true, color: 'FFFFFF', fill: NAVY, align: 'CENTER' }), false)];
   for (const company of ['BCA', 'BST']) {
     const here = employees.filter((r) => r.cells[COUNTED] === company);
-    out.push(band(company, { bold: true, size: 12, color: 'FFFFFF', fill: NAVY }));
+    out.push(heading(company, { size: 12, color: 'FFFFFF', fill: NAVY }));
     for (const team of new Set(here.map((r) => text(r.cells[TEAM])))) {
-      out.push(band(team || 'No department', { bold: true, fill: TEAM_BLUE }));
+      out.push(heading(team || 'No department', { fill: TEAM_BLUE }));
       for (const r of here.filter((x) => text(x.cells[TEAM]) === team)) {
-        out.push(TEAM_COLUMNS.map((c) => cell(r.cells[c], { fill: fillOf(r.marks[c]), date: c === JOINED })));
+        out.push(bordered(TEAM_COLUMNS.map((c) => cell(r.cells[c], { fill: fillOf(r.marks[c]), date: c === JOINED, align: 'CENTER' })), false));
       }
       out.push(count(`${team || 'No department'} count`, `=COUNTIFS(${range('J')},"${company}",${range('E')},"${team.replace(/"/g, '""')}")`, GREY));
     }
     out.push(count(`${company} count`, `=COUNTIFS(${range('J')},"${company}")`, TEAM_BLUE), []);
   }
   out.push(count('Everyone', `=COUNTA(${range('B')})`, TEAM_BLUE));
-  // Borders on the table only: not the title lines, nor the blank row between companies.
-  return out.map((row, i) => (i < 3 ? row : row.map(bordered)));
+  return out;
 }
 
 const RULES: string[][] = [
@@ -381,10 +385,10 @@ function rulesTab(): object[][] {
   ];
 }
 
-interface Tab { title: string; widths: number[]; frozenRows: number; frozenCols?: number; hideGrid?: boolean; hidden?: boolean; filter?: boolean; once?: boolean }
+interface Tab { title: string; widths: number[]; rowHeight?: number; frozenRows: number; frozenCols?: number; hideGrid?: boolean; hidden?: boolean; filter?: boolean; once?: boolean }
 const PERSON_WIDTHS = [75, 173, 285, 257, 138, 82, 173, 152, 103, 89, 100, 131];
 export const TABS: Tab[] = [
-  { title: 'Team view', widths: [89, 187, 271, 89, 173, 110, 100], frozenRows: 4, frozenCols: 2, hideGrid: true },
+  { title: 'Team view', widths: [100, 210, 290, 100, 190, 130, 130], rowHeight: 30, frozenRows: 1, frozenCols: 2, hideGrid: true },
   { title: 'Employees', widths: PERSON_WIDTHS, frozenRows: 1, frozenCols: 2, hideGrid: true, hidden: true, filter: true },
   { title: 'Left', widths: PERSON_WIDTHS, frozenRows: 1, frozenCols: 2, hideGrid: true, hidden: true },
   { title: 'Changes', widths: [103, 75, 173, 145, 229, 243, 145], frozenRows: 1, hideGrid: true, hidden: true },
@@ -397,10 +401,9 @@ export const TABS: Tab[] = [
 export function workbookRequests(
   data: WorkbookData,
   existing: { title: string; sheetId: number; rowCount: number }[],
-  updatedLabel: string,
 ): object[] {
   const content: Record<string, object[][]> = {
-    'Team view': teamView(data.employees, updatedLabel),
+    'Team view': teamView(data.employees),
     Employees: [header(EMPLOYEE_HEADERS), ...data.employees.map(personLine)],
     Left: [
       header(EMPLOYEE_HEADERS), ...data.left.map(personLine), [],
@@ -444,6 +447,9 @@ export function workbookRequests(
       tab.widths.forEach((pixelSize, i) => create.push({
         updateDimensionProperties: { range: { sheetId, dimension: 'COLUMNS', startIndex: i, endIndex: i + 1 }, properties: { pixelSize }, fields: 'pixelSize' },
       }));
+      if (tab.rowHeight) create.push({
+        updateDimensionProperties: { range: { sheetId, dimension: 'ROWS', startIndex: 0 }, properties: { pixelSize: tab.rowHeight }, fields: 'pixelSize' },
+      });
       // No end row, so the filter keeps covering the list as it grows. Set once: people's own filters stay.
       if (tab.filter) create.push({ setBasicFilter: { filter: { range: { sheetId, startRowIndex: 0, startColumnIndex: 0, endColumnIndex: tab.widths.length } } } });
     } else if (rowCount < rows.length) {

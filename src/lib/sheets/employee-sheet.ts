@@ -162,8 +162,7 @@ export async function runEmployeeSheetSync(opts: { seed?: WorkbookState; dryRun?
   const start = state ?? opts.seed ?? { employees: [], left: [], changes: [], toFix: [] };
   const data = buildWorkbook(people, start, { today, logChanges: !!state });
   if (opts.dryRun) return data;
-  const updatedLabel = now.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-  await sheets(':batchUpdate', { method: 'POST', body: JSON.stringify({ requests: workbookRequests(data, tabs, updatedLabel) }) });
+  await sheets(':batchUpdate', { method: 'POST', body: JSON.stringify({ requests: workbookRequests(data, tabs) }) });
   return data;
 }
 
