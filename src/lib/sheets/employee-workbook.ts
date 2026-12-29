@@ -15,7 +15,7 @@
  * must stay: Team view counts from Employees, and Left and Changes hold the history.
  *
  * Yellow = missing or doubtful, HR has to fill it. Blue = the portal's spelling was
- * changed to fit the fixed lists.
+ * changed to fit the fixed lists. Red row on Team view = not on the HR dashboard.
  */
 
 export type Cell = string | number | null;
@@ -95,7 +95,7 @@ export function serial(ymd: string): number {
 }
 
 type Mark = 'missing' | 'adjusted' | undefined;
-interface Row { cells: Cell[]; marks: Mark[] }
+interface Row { cells: Cell[]; marks: Mark[]; notInPortal?: boolean }
 
 // Column positions on Employees and Left.
 const ID = 0, NAME = 1, EMAIL = 2, DESIGNATION = 3, TEAM = 4, COMPANY = 5, CHARTER = 6, PAYROLL = 7, JOINED = 8, COUNTED = 9, STATUS = 10, LAST_DAY = 11;
@@ -221,7 +221,7 @@ export function buildWorkbook(
       cells[STATUS] = 'Left';
       left.push({ cells, marks: markRow(cells, true) });
     } else {
-      employees.push({ cells, marks: markRow(cells, false) });
+      employees.push({ cells, marks: markRow(cells, false), notInPortal: true });
       notInPortal.push(text(cells[NAME]));
     }
   }
@@ -263,7 +263,7 @@ type Rgb = { red: number; green: number; blue: number };
 const rgb = (hex: string): Rgb => ({
   red: parseInt(hex.slice(0, 2), 16) / 255, green: parseInt(hex.slice(2, 4), 16) / 255, blue: parseInt(hex.slice(4, 6), 16) / 255,
 });
-const NAVY = '1F3A5F', TEAM_BLUE = 'DCE6F1', GREY = 'F2F2F2', YELLOW = 'FFF2A8', BLUE = 'CFE8FF', NOTE = '595959';
+const NAVY = '1F3A5F', TEAM_BLUE = 'DCE6F1', GREY = 'F2F2F2', YELLOW = 'FFF2A8', BLUE = 'CFE8FF', RED = 'F4CCCC', NOTE = '595959';
 const MARK_FILL = { missing: YELLOW, adjusted: BLUE };
 
 interface CellData { userEnteredValue?: object; userEnteredFormat: object; dataValidation?: object }
@@ -338,7 +338,10 @@ function teamView(employees: Row[]): CellData[][] {
     for (const team of new Set(here.map((r) => text(r.cells[TEAM])))) {
       out.push(heading(team || 'No department', { fill: TEAM_BLUE }));
       for (const r of here.filter((x) => text(x.cells[TEAM]) === team)) {
-        out.push(bordered(TEAM_COLUMNS.map((c) => cell(r.cells[c], { fill: fillOf(r.marks[c]), date: c === JOINED, align: 'CENTER' })), false));
+        out.push(bordered(TEAM_COLUMNS.map((c) => cell(
+          r.notInPortal && c === STATUS ? 'Not on HR dashboard' : r.cells[c],
+          { fill: r.notInPortal ? RED : fillOf(r.marks[c]), date: c === JOINED, align: 'CENTER' },
+        )), false));
       }
       out.push(count(`${team || 'No department'} count`, `=COUNTIFS(${range('J')},"${company}",${range('E')},"${team.replace(/"/g, '""')}")`, GREY));
     }
@@ -388,7 +391,7 @@ function rulesTab(): object[][] {
 interface Tab { title: string; widths: number[]; rowHeight?: number; frozenRows: number; frozenCols?: number; hideGrid?: boolean; hidden?: boolean; filter?: boolean; once?: boolean }
 const PERSON_WIDTHS = [75, 173, 285, 257, 138, 82, 173, 152, 103, 89, 100, 131];
 export const TABS: Tab[] = [
-  { title: 'Team view', widths: [100, 210, 290, 100, 190, 130, 130], rowHeight: 30, frozenRows: 1, frozenCols: 2, hideGrid: true },
+  { title: 'Team view', widths: [100, 210, 290, 100, 190, 130, 160], rowHeight: 30, frozenRows: 1, frozenCols: 2, hideGrid: true },
   { title: 'Employees', widths: PERSON_WIDTHS, frozenRows: 1, frozenCols: 2, hideGrid: true, hidden: true, filter: true },
   { title: 'Left', widths: PERSON_WIDTHS, frozenRows: 1, frozenCols: 2, hideGrid: true, hidden: true },
   { title: 'Changes', widths: [103, 75, 173, 145, 229, 243, 145], frozenRows: 1, hideGrid: true, hidden: true },
