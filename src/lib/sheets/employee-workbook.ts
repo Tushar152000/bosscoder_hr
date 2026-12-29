@@ -11,7 +11,10 @@
  *   To fix      gaps found in the data, plus any rows people add themselves
  *   Lists       feeds the Department dropdown
  *
- * Only Team view is shown; the rest are created hidden (View → Hidden sheets). They
+ * Sheet1, the original flat list with phone numbers, is kept up to date as well: see
+ * rosterRequests.
+ *
+ * Only Team view and Sheet1 are shown; the rest are created hidden (View → Hidden sheets). They
  * must stay: Team view counts from Employees, and Left and Changes hold the history.
  *
  * Yellow = missing or doubtful, HR has to fill it. Blue = the portal's spelling was
@@ -34,6 +37,7 @@ export interface WorkbookEmployee {
   joiningDate: string | null;
   exitDate: string | null;
   status: 'active' | 'on-notice' | 'left';
+  phone: string | null;
   phoneOk: boolean;
   onLeaveToday: boolean;
   /** Who last saved the record; shown on Changes. */
@@ -473,4 +477,59 @@ export function workbookRequests(
     }
   });
   return [...create, ...fill];
+}
+
+/**
+ * Requests that bring Sheet1 up to date: Emp ID, Name, Email, Phone, Designation,
+ * Department, Company, Charter, Payroll Run Company, Joining Date (YYYY-MM-DD), as
+ * typed in the portal. Only values that differ are written, so its formatting and row
+ * order stay; new people go at the bottom. A company, charter or payroll company the
+ * portal doesn't have keeps what's in the cell. Rows of people removed from the portal
+ * are deleted; rows without an Emp ID or email were typed by hand and are left alone.
+ */
+export function rosterRequests(
+  people: WorkbookEmployee[],
+  rows: Cell[][],
+  sheet: { sheetId: number; rowCount: number },
+): object[] {
+  const at = new Map<WorkbookEmployee, number>();
+  const claimed = new Set<number>();
+  const claim = (p: WorkbookEmployee, match: (r: Cell[]) => boolean) => {
+    if (at.has(p)) return;
+    const i = rows.findIndex((r, n) => !claimed.has(n) && match(r));
+    if (i >= 0) { at.set(p, i); claimed.add(i); }
+  };
+  for (const p of people) claim(p, (r) => !!text(r[0]) && [p.employeeCode, p.employeeId].includes(text(r[0])));
+  for (const p of people) claim(p, (r) => !!text(r[2]) && lower(r[2]) === p.email.toLowerCase());
+
+  const { sheetId } = sheet;
+  const write = (row: number, col: number, values: string[]) => ({
+    updateCells: {
+      start: { sheetId, rowIndex: row, columnIndex: col },
+      rows: [{ values: values.map((v) => (v ? { userEnteredValue: { stringValue: v } } : {})) }],
+      fields: 'userEnteredValue',
+    },
+  });
+  const updates: object[] = [];
+  const added: string[][] = [];
+  const byJoining = [...people].sort((a, b) => (a.joiningDate ?? '9999').localeCompare(b.joiningDate ?? '9999') || a.displayName.localeCompare(b.displayName));
+  for (const p of byJoining) {
+    const i = at.get(p);
+    const was = i === undefined ? [] : rows[i];
+    const cells = [
+      p.employeeCode ?? p.employeeId, p.displayName, p.email, p.phone ?? '', p.designation, p.department,
+      p.company ?? text(was[6]), p.charter ?? text(was[7]), p.payrollCompany ?? text(was[8]), p.joiningDate ?? '',
+    ];
+    if (i === undefined) added.push(cells);
+    else cells.forEach((v, c) => { if (v !== String(was[c] ?? '')) updates.push(write(i + 1, c, [v])); });
+  }
+  const end = rows.length + 1 + added.length;
+  if (end > sheet.rowCount) updates.push({ appendDimension: { sheetId, dimension: 'ROWS', length: end + 50 - sheet.rowCount } });
+  added.forEach((cells, n) => updates.push(write(rows.length + 1 + n, 0, cells)));
+  // Bottom up, so a deletion doesn't shift the ones still to come.
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (claimed.has(i) || !text(rows[i][0]) || !text(rows[i][2])) continue;
+    updates.push({ deleteDimension: { range: { sheetId, dimension: 'ROWS', startIndex: i + 1, endIndex: i + 2 } } });
+  }
+  return updates;
 }

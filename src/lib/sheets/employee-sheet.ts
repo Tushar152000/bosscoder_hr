@@ -6,7 +6,7 @@ import { leaveDates } from '@/lib/leave-days';
 import { isValidMobile } from '@/lib/phone';
 import { HALF_DAY_LEAVE_TYPES, type LeaveRequest } from '@/types/attendance';
 import type { EmployeeStored } from '@/types/employee';
-import { buildWorkbook, workbookRequests, type Cell, type WorkbookData, type WorkbookEmployee, type WorkbookState } from './employee-workbook';
+import { buildWorkbook, rosterRequests, workbookRequests, type Cell, type WorkbookData, type WorkbookEmployee, type WorkbookState } from './employee-workbook';
 
 /**
  * Keeps the founders' "Bosscoder + BST Employee Data" Google Sheet in step with the
@@ -116,6 +116,7 @@ async function loadPeople(today: string): Promise<WorkbookEmployee[]> {
       joiningDate: ymd(e.joiningDate),
       exitDate: ymd(e.exitDate),
       status: e.status,
+      phone: e.phone ?? null,
       phoneOk: !!e.phone && isValidMobile(e.phone),
       onLeaveToday: away.has(d.id),
       updatedByName: userNames.get(e.updatedBy) ?? null,
@@ -123,14 +124,22 @@ async function loadPeople(today: string): Promise<WorkbookEmployee[]> {
   });
 }
 
+/** Sheet1's id: it was the spreadsheet's first tab. */
+const ROSTER_ID = 0;
+
 type TabInfo = { title: string; sheetId: number; rowCount: number };
 
-async function loadState(): Promise<{ tabs: TabInfo[]; state: WorkbookState | null }> {
+async function loadState(): Promise<{ tabs: TabInfo[]; roster: Cell[][]; state: WorkbookState | null }> {
   const meta = (await (await sheets('?fields=sheets.properties(sheetId,title,gridProperties.rowCount)')).json()) as {
     sheets: { properties: { sheetId: number; title: string; gridProperties: { rowCount: number } } }[];
   };
   const tabs = meta.sheets.map(({ properties: p }) => ({ title: p.title, sheetId: p.sheetId, rowCount: p.gridProperties.rowCount }));
-  if (!tabs.some((t) => t.title === 'Employees')) return { tabs, state: null };
+  // Sheet1 (the original tab, id 0). Blank rows are kept: positions matter there.
+  const first = tabs.find((t) => t.sheetId === ROSTER_ID);
+  const roster = first
+    ? ((await (await sheets(`/values/${encodeURIComponent(`'${first.title.replace(/'/g, "''")}'!A2:J`)}`)).json()) as { values?: Cell[][] }).values ?? []
+    : [];
+  if (!tabs.some((t) => t.title === 'Employees')) return { tabs, roster, state: null };
 
   const read = async (title: string, columns: string, required: number): Promise<Cell[][]> => {
     if (!tabs.some((t) => t.title === title)) return [];
@@ -142,7 +151,7 @@ async function loadState(): Promise<{ tabs: TabInfo[]; state: WorkbookState | nu
   const [employees, left, changes, toFix] = await Promise.all([
     read('Employees', 'L', 1), read('Left', 'L', 1), read('Changes', 'G', 3), read('To fix', 'E', 1),
   ]);
-  return { tabs, state: { employees, left, changes, toFix } };
+  return { tabs, roster, state: { employees, left, changes, toFix } };
 }
 
 /**
@@ -154,15 +163,20 @@ export async function runEmployeeSheetSync(opts: { seed?: WorkbookState; dryRun?
   if (!sheetId()) return null;
   const now = new Date();
   const today = new Date(now.getTime() + 330 * 60_000).toISOString().slice(0, 10);
-  const { tabs, state } = await loadState();
+  const { tabs, roster, state } = await loadState();
   const people = await loadPeople(today);
   // An empty read would move everyone to Left.
   if (!people.length) throw new Error('no employees read');
 
   const start = state ?? opts.seed ?? { employees: [], left: [], changes: [], toFix: [] };
   const data = buildWorkbook(people, start, { today, logChanges: !!state });
-  if (opts.dryRun) return data;
-  await sheets(':batchUpdate', { method: 'POST', body: JSON.stringify({ requests: workbookRequests(data, tabs) }) });
+  const rosterTab = tabs.find((t) => t.sheetId === ROSTER_ID);
+  const rosterChanges = rosterTab ? rosterRequests(people, roster, rosterTab) : [];
+  if (opts.dryRun) {
+    console.log(`Sheet1: ${rosterChanges.length} change(s)`, JSON.stringify(rosterChanges));
+    return data;
+  }
+  await sheets(':batchUpdate', { method: 'POST', body: JSON.stringify({ requests: [...workbookRequests(data, tabs), ...rosterChanges] }) });
   return data;
 }
 

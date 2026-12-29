@@ -1,5 +1,6 @@
 'use server';
 
+import { syncEmployeeSheet } from '@/lib/sheets/employee-sheet';
 import { revalidatePath } from 'next/cache';
 import { requireUser } from '@/lib/auth/guard';
 import { getEmployeeByUserUid, updateOwnDetails, type OwnDetailsInput } from '@/lib/firestore/employees';
@@ -92,6 +93,8 @@ export async function updateMyDetailsAction(
   d.previousEmployment.managerPhone = phone(d.previousEmployment.managerPhone);
 
   await updateOwnDetails(me.employeeId, d, user.uid);
+  // Phone is a column on Sheet1 of the founders' sheet.
+  if (d.phone && d.phone !== me.phone) await syncEmployeeSheet();
   await writeAuditLog({
     actorUid: user.uid,
     actorEmail: user.email,

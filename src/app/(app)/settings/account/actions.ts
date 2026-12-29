@@ -1,5 +1,6 @@
 'use server';
 
+import { syncEmployeeSheet } from '@/lib/sheets/employee-sheet';
 import { requireUser } from '@/lib/auth/guard';
 import { adminDb, adminStorage, adminAuth, FieldValue } from '@/lib/firebase/admin';
 import { HR } from '@/lib/firebase/collections';
@@ -139,7 +140,7 @@ export async function deleteDocumentAction(formData: FormData): Promise<void> {
   revalidatePath('/settings/account');
 }
 
-/** Save your own mobile number (Settings → Account). */
+/** Save your own mobile number (Settings → Account). Also updates the founders' sheet. */
 export async function updateMyPhoneAction(
   phone: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -159,6 +160,7 @@ export async function updateMyPhoneAction(
     resource: { type: 'employee', id: ref.id },
     metadata: { field: 'phone', self: true },
   });
+  await syncEmployeeSheet();
 
   revalidatePath('/settings/account');
   revalidatePath('/profile/edit');
