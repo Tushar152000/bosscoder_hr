@@ -98,6 +98,9 @@ export interface PayrollDraftBox extends PayrollDraftMeta {
   box: SealedBox;
 }
 
+/** One month's one-off payments, sealed with the vault key. */
+export type PayrollPaymentsBox = PayrollDraftBox;
+
 /** The salary master, sealed with the vault key. */
 export interface PayrollMasterBox {
   box: SealedBox;

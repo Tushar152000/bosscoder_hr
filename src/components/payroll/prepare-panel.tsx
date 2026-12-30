@@ -37,7 +37,7 @@ import { useDialog } from '@/components/ui/modal';
 import { cn } from '@/lib/utils';
 import type { PayrollEmployeeRef, PayrollRunMeta } from '@/lib/payroll/types';
 import { defaultPayMonth, detectColumns, formatINR, monthLabel, parseCsv, toCsv, toTable, type PayrollPayload } from '@/lib/payroll/csv';
-import { decryptDraft, decryptMaster, decryptRun, encryptDraft, encryptMaster, sha256Hex } from '@/lib/payroll/vault-crypto';
+import { decryptDraft, decryptMaster, decryptPayments, decryptRun, encryptDraft, encryptMaster, sha256Hex } from '@/lib/payroll/vault-crypto';
 import {
   carryFromRegister,
   computeRow,
@@ -48,6 +48,9 @@ import {
   importSheet,
   masterFor,
   mergeMaster,
+  recordOpening,
+  recordPaid,
+  tdsIsCalculated,
   newRow,
   normaliseRow,
   standingOf,
@@ -58,8 +61,11 @@ import {
   type SalaryMaster,
   type RowResult,
 } from '@/lib/payroll/prepare';
+import { taxMonthsUpTo, ytdWithPayments, type Payment, type PaymentsMonth } from '@/lib/payroll/payments';
 import { saveMonth, type SaveStage } from '@/lib/payroll/save-month';
+import { STANDARD_DEDUCTION, TAX_YEAR_LABEL } from '@/lib/payroll/tax';
 import {
+  getPaymentsAction,
   getPayrollDraftAction,
   getPayrollMasterAction,
   getPayrollRunAction,
@@ -114,6 +120,8 @@ export function PreparePanel({
   const [savedInfo, setSavedInfo] = useState<{ at: number | null; by: string } | null>(null);
   const [carriedFrom, setCarriedFrom] = useState<{ month: string; from: 'draft' | 'register' | 'master' } | null>(null);
   const [dirty, setDirty] = useState(false);
+  /** This month's one-off payments (Make payment) — shown so HR doesn't enter them again here. */
+  const [offCycle, setOffCycle] = useState<Payment[]>([]);
   const [leave, setLeave] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -155,14 +163,20 @@ export function PreparePanel({
       setFinalised(null);
       const savesAtStart = savesDone.current;
       try {
-        const [d, l, mb] = await Promise.all([
+        const [d, l, mb, pay] = await Promise.all([
           getPayrollDraftAction({ month }),
           getUnpaidLeaveAction({ month }),
           getPayrollMasterAction(),
+          getPaymentsAction({ months: taxMonthsUpTo(month) }),
         ]);
         if (!d.ok) throw new Error(d.error);
         if (!l.ok) throw new Error(l.error);
         if (!mb.ok) throw new Error(mb.error);
+        if (!pay.ok) throw new Error(pay.error);
+        const payments = new Map<string, Payment[]>();
+        for (const b of pay.data) {
+          payments.set(b.month, (await decryptPayments<PaymentsMonth>(vaultKey, vaultId, b.month, b.box)).payments);
+        }
         const master = mb.data ? await decryptMaster<SalaryMaster>(vaultKey, vaultId, mb.data.box) : null;
         const decryptRegister = async (m: string) => {
           const res = await getPayrollRunAction({ month: m });
@@ -227,8 +241,11 @@ export function PreparePanel({
           setSavedInfo(null);
           setCarriedFrom(from);
         }
+        // Salary and TDS paid earlier this tax year, one-off payments included — for working out this month's TDS.
+        rows = rows.map((r) => (r.kind === 'full-time' ? { ...r, ...ytdWithPayments(master, payments, r.employeeId, month) } : r));
         setDraft({ v: 1, month, rows: rows.sort(byKindThenName) });
         setLeave(l.data);
+        setOffCycle(payments.get(month) ?? []);
         setDirty(!d.data.current || added > 0);
         if (added) toast.message(`${added} new ${added === 1 ? 'person' : 'people'} added to ${monthLabel(month)}`);
       } catch (e) {
@@ -429,6 +446,18 @@ export function PreparePanel({
           {res.notOnPayroll.length > 0 && (
             <p className="text-slate-500">Not on this month&apos;s payroll: {res.notOnPayroll.slice(0, 6).join(', ')}</p>
           )}
+          {res.tdsTyped > 0 && (
+            <p className="text-slate-600">
+              TDS from the sheet replaces the calculated TDS for {res.tdsTyped} {res.tdsTyped === 1 ? 'person' : 'people'} this
+              month. Leave the TDS cell blank to let the dashboard work it out.
+            </p>
+          )}
+          {res.openings.size > 0 && (
+            <p className="text-slate-600">
+              Salary and TDS paid earlier this tax year saved for {res.openings.size}{' '}
+              {res.openings.size === 1 ? 'person' : 'people'} — used to spread TDS over the months left.
+            </p>
+          )}
           {res.standing.size > 0 && (
             <p className="rounded-lg bg-[#EBF3FE] px-3 py-2 text-[#0C447C]">
               Fixed salary, PF and TDS for {res.standing.size} {res.standing.size === 1 ? 'person' : 'people'} will also be
@@ -446,7 +475,11 @@ export function PreparePanel({
     setDirty(true);
     toast.success(`Updated ${res.updated} ${res.updated === 1 ? 'person' : 'people'} from the sheet`);
     try {
-      const changed = await saveToMaster(res.standing, draft.month, 'sheet');
+      const changed = await saveToMaster((m) => {
+        const a = mergeMaster(m, res.standing, draft.month);
+        const b = recordOpening(a.master, res.openings, draft.month);
+        return { master: b.master, changed: Math.max(a.changed, b.changed) };
+      }, 'sheet');
       if (changed) toast.success(`Salary master updated for ${changed} ${changed === 1 ? 'person' : 'people'}`);
     } catch (e) {
       if (!reloadIfStale(e)) toast.error('The table was updated, but the salary master wasn’t saved', { description: e instanceof Error ? e.message : undefined });
@@ -454,13 +487,15 @@ export function PreparePanel({
   };
 
   // ── Salary master: fixed salary, PF and TDS that every new month starts from ──
-  const saveToMaster = async (patches: Map<string, Partial<CarryForward>>, forMonth: string, reason: 'sheet' | 'finalise') => {
-    if (!patches.size) return 0;
+  const saveToMaster = async (
+    update: (m: SalaryMaster | null) => { master: SalaryMaster; changed: number },
+    reason: 'sheet' | 'finalise',
+  ) => {
     for (let attempt = 0; attempt < 2; attempt++) {
       const cur = await getPayrollMasterAction();
       if (!cur.ok) throw new Error(cur.error);
       const existing = cur.data ? await decryptMaster<SalaryMaster>(vaultKey, vaultId, cur.data.box) : null;
-      const { master, changed } = mergeMaster(existing, patches, forMonth);
+      const { master, changed } = update(existing);
       if (!changed) return 0;
       const { box, sizeBytes } = await encryptMaster(vaultKey, vaultId, master);
       const res = await savePayrollMasterAction({
@@ -571,7 +606,11 @@ export function PreparePanel({
       onFinalised(draft.month);
       toast.success(`${monthLabel(draft.month)} finalised`);
       // What was paid becomes the starting point for the next months.
-      await saveToMaster(standingOf(draft.rows), draft.month, 'finalise').catch((e) => {
+      await saveToMaster((m) => {
+        const a = mergeMaster(m, standingOf(draft.rows), draft.month);
+        const b = recordPaid(a.master, draft.rows, draft.month);
+        return { master: b.master, changed: a.changed + b.changed };
+      }, 'finalise').catch((e) => {
         if (!reloadIfStale(e)) toast.error('Finalised, but the salary master wasn’t updated', { description: e instanceof Error ? e.message : undefined });
       });
     } catch (e) {
@@ -719,6 +758,18 @@ export function PreparePanel({
           changes before anything is updated.
         </p>
       </section>
+
+      {!loading && offCycle.length > 0 && (
+        <p className="flex items-start gap-2 rounded-2xl border border-[#0C447C]/15 bg-[#EBF3FE]/60 px-5 py-3 text-[13.5px] text-[#0C447C]">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            {offCycle.length} {offCycle.length === 1 ? 'payment is' : 'payments are'} in Make payment for {monthLabel(month)}:{' '}
+            {[...new Set(offCycle.map((p) => p.name))].slice(0, 6).join(', ')}
+            {new Set(offCycle.map((p) => p.name)).size > 6 ? '…' : ''}. Don&apos;t enter them here again. TDS below already
+            counts the ones marked as paid.
+          </span>
+        </p>
+      )}
 
       {conflict && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-4">
@@ -1342,9 +1393,61 @@ const Row = memo(function Row({
             )}
           {intern ? (
             money(result.tds)
-          ) : (
+          ) : row.kind !== 'full-time' ? (
             <Td right>
               <Num value={row.tds} onChange={(v) => set({ tds: v })} disabled={off} />
+            </Td>
+          ) : (
+            <Td right>
+              <div className="flex items-center justify-end gap-1.5">
+                <Tooltip content="Tax regime. New: TDS is worked out here. Old: enter TDS from Razorpay (declarations aren’t calculated here).">
+                  <select
+                    value={row.taxRegime ?? 'new'}
+                    disabled={off}
+                    onChange={(e) => set({ taxRegime: e.target.value as 'new' | 'old', tdsOverride: false })}
+                    aria-label={`Tax regime for ${row.name}`}
+                    className="h-7 rounded-md border border-slate-200 bg-white px-1 text-[11.5px] text-slate-600 focus:border-[#0C447C] focus:outline-none"
+                  >
+                    <option value="new">New</option>
+                    <option value="old">Old</option>
+                  </select>
+                </Tooltip>
+                {result.tdsCalc ? (
+                  <>
+                    <Tooltip content={<span className="block whitespace-pre-line tabular-nums">{tdsLines(result).join('\n')}</span>}>
+                      <span className="w-[80px] cursor-help border-b border-dotted border-slate-300 text-right text-slate-700">
+                        {formatINR(result.tds)}
+                      </span>
+                    </Tooltip>
+                    <Tooltip content="Type this month’s TDS instead (e.g. Razorpay’s figure)">
+                      <button
+                        type="button"
+                        disabled={off}
+                        onClick={() => set({ tdsOverride: true, tds: result.tds })}
+                        className="rounded px-1 text-[11.5px] font-medium text-[#0C447C] hover:bg-[#EBF3FE] disabled:opacity-40"
+                      >
+                        Edit
+                      </button>
+                    </Tooltip>
+                  </>
+                ) : (
+                  <>
+                    <Num value={row.tds} onChange={(v) => set({ tds: v })} disabled={off} width="w-[80px]" />
+                    {row.taxRegime !== 'old' && (
+                      <Tooltip content="Go back to the calculated TDS">
+                        <button
+                          type="button"
+                          disabled={off}
+                          onClick={() => set({ tdsOverride: false })}
+                          className="rounded px-1 text-[11.5px] font-medium text-[#0C447C] hover:bg-[#EBF3FE] disabled:opacity-40"
+                        >
+                          Auto
+                        </button>
+                      </Tooltip>
+                    )}
+                  </>
+                )}
+              </div>
             </Td>
           )}
           <Td right>
@@ -1393,6 +1496,28 @@ function Check1({ ok, text, blocking }: { ok: boolean; text: string; blocking?: 
       {text}
     </li>
   );
+}
+
+/** How this month's TDS was worked out, line by line (new tax regime). */
+function tdsLines(result: RowResult): string[] {
+  const c = result.tdsCalc;
+  if (!c) return [];
+  const rest = c.monthsLeft - 1;
+  return [
+    `Tax year ${TAX_YEAR_LABEL} · new regime`,
+    `Salary paid earlier this year, one-off payments included  ${formatINR(c.salarySoFar)}`,
+    `+ This month  ${formatINR(c.regularThisMonth)}`,
+    rest > 0 ? `+ Rest of the year  ${formatINR(c.fixedPay)} × ${rest} ${rest === 1 ? 'month' : 'months'}` : '',
+    `= Year's salary  ${formatINR(c.projectedYear)}`,
+    `− Standard deduction  ${formatINR(STANDARD_DEDUCTION)}`,
+    `= Taxable  ${formatINR(c.taxableYear)}`,
+    `Tax for the year (incl. 4% cess)  ${formatINR(c.yearTax)}`,
+    c.taxableYear <= 12_00_000 ? '  (no tax up to ₹12L taxable — rebate)' : '',
+    `− TDS already deducted  ${formatINR(c.tdsSoFar)}`,
+    `÷ ${c.monthsLeft} ${c.monthsLeft === 1 ? 'month' : 'months'} left = ${formatINR(c.regularTds)}`,
+    c.oneOffThisMonth ? `+ Tax on this month’s incentive/bonus (${formatINR(c.oneOffThisMonth)})  ${formatINR(c.oneOffTds)}` : '',
+    `= TDS this month  ${formatINR(c.tds)}`,
+  ].filter(Boolean);
 }
 
 function Num({
@@ -1469,7 +1594,7 @@ const COLUMN_HELP: Record<string, string> = {
   Invoice: 'The intern’s invoice: what they should receive ÷ 0.98, so 2% TDS leaves the agreed amount.',
   'PF per month': 'PF for a full month, employee and company together (e.g. ₹6,000). It is prorated by paid days and split in half. Untick PF for anyone not enrolled — PF is then ₹0, and stays off in later months until ticked again.',
   'PF (employee)': 'Half of this month’s PF (PF per month × paid days ÷ days in month), taken from their pay.',
-  TDS: 'Income tax deducted at source this month.',
+  TDS: 'Income tax deducted this month. New regime: worked out here from the year’s salary, spread over the months left (hover to see how); click Edit to type Razorpay’s figure instead. Old regime: type it in.',
   'TDS 2%': '2% TDS on the intern’s invoice — worked out automatically.',
   'Asset deduction': 'Only when HR has decided to recover the cost of an asset. Having a laptop on its own doesn’t reduce pay.',
   'Advance salary': 'An advance paid earlier that is being recovered from this month’s pay.',
@@ -1509,7 +1634,7 @@ function Tile({ label, value, sub, accent, warn, hint }: { label: string; value:
 }
 
 /** Bump when the rules above change, so HR reads and accepts them again. */
-const RULES_VERSION = 2;
+const RULES_VERSION = 3;
 const RULES_KEY = `bosscoder.payroll.rulesAccepted.v${RULES_VERSION}`;
 
 /** Whether HR has marked the payroll rules as understood (on this browser). Opens them until they have. */
@@ -1557,6 +1682,12 @@ const FORMULAS: Record<Section, Formula[]> = {
     },
     {
       n: 5,
+      result: 'TDS (new regime)',
+      terms: ['Tax for the year on (salary so far + this month + fixed × months after − ₹75,000)', '−', 'TDS so far', '÷', 'Months left'],
+      note: 'Plus, in full this month, the extra tax caused by an incentive or bonus. No tax up to ₹12L taxable. Old regime: TDS is typed in.',
+    },
+    {
+      n: 6,
       result: 'Net pay',
       terms: ['Gross pay', '−', 'PF (employee)', '−', 'TDS', '−', 'Asset', '−', 'Advance'],
       note: 'PF (employer) is shown on the payslip — it isn’t taken from net pay.',
@@ -1580,7 +1711,7 @@ const GOOD_TO_KNOW: { icon: typeof Info; title: string; body: string }[] = [
   { icon: Gift, title: 'Referral = job referral', body: 'The job-referral bonus — not the portal’s referral amount.' },
   { icon: Laptop, title: 'Assets don’t cut pay', body: 'Laptops etc. stay in the asset sheet. Enter a deduction only when HR decides to recover one.' },
   { icon: Landmark, title: 'Outside payroll', body: 'Finance settlement and ESOPs are handled separately.' },
-  { icon: Repeat2, title: 'Salary master', body: 'Fixed salary, PF and TDS come from the salary master — updated when HR drops the master sheet or finalises a month. One-off amounts start at zero each month.' },
+  { icon: Repeat2, title: 'Salary master', body: 'Fixed salary, PF, tax regime and the year’s salary/TDS so far come from the salary master — updated when HR drops the master sheet or finalises a month. One-off amounts start at zero each month.' },
 ];
 
 /** A worked example, run through the same `computeRow` as the table, so it can never disagree with it. */
@@ -1607,16 +1738,17 @@ function workedExample(section: Section): { title: string; lines: { label: strin
     };
   }
   const month = '2026-12';
-  const row = { ...base, fixedPay: 100000, lopDays: 1, incentive: 5000, pfMonthly: 6000, tds: 10000 };
+  // ₹2L a month since April: ₹16L paid and ₹1,95,000 TDS deducted before December.
+  const row = { ...base, fixedPay: 200000, lopDays: 1, incentive: 5000, pfMonthly: 6000, ytdSalary: 1600000, ytdTds: 195000 };
   const r = computeRow(row, month);
   return {
-    title: `Full-time · ₹1,00,000 fixed · ${monthLabel(month)}, 1 LOP day`,
+    title: `Full-time · ₹2,00,000 fixed · ${monthLabel(month)}, 1 LOP day`,
     lines: [
       { label: `Prorated for ${r.paidDays} of ${r.daysInMonth} days`, value: formatINR(r.prorated) },
       { label: 'Incentive', value: `+ ${formatINR(row.incentive)}`, tone: 'add' },
       { label: 'Gross pay', value: formatINR(r.gross), tone: 'sub' },
       { label: `PF (employee): ₹6,000 × ${r.paidDays}/${r.daysInMonth} ÷ 2`, value: `− ${formatINR(r.pfEmployee)}`, tone: 'less' },
-      { label: 'TDS', value: `− ${formatINR(row.tds)}`, tone: 'less' },
+      { label: `TDS (new regime, ${r.tdsCalc?.monthsLeft ?? 0} months left)`, value: `− ${formatINR(r.tds)}`, tone: 'less' },
       { label: 'Net pay', value: formatINR(r.net), tone: 'total' },
     ],
   };

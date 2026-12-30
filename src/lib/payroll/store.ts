@@ -5,6 +5,7 @@ import type {
   PayrollDraftBox,
   PayrollMasterBox,
   PayrollMember,
+  PayrollPaymentsBox,
   PayrollMemberEnrolment,
   PayrollRun,
   PayrollRunMeta,
@@ -26,6 +27,8 @@ import type {
  *   hr_payroll_vaults/{vaultId}/runs/{YYYY-MM}  one sealed box per pay month
  *   hr_payroll_vaults/{vaultId}/drafts/{YYYY-MM}
  *                                               a month being prepared in the dashboard (sealed)
+ *   hr_payroll_vaults/{vaultId}/payments/{YYYY-MM}
+ *                                               one-off payments made outside monthly payroll (sealed)
  *   hr_payroll_vaults/{vaultId}/employees/{employeeId}/months/{YYYY-MM}
  *                                               that person's row: HR copy + their own copy
  *   hr_payroll_vaults/{vaultId}/payslipKeys/{uid}
@@ -35,6 +38,7 @@ const vaultRef = (vaultId: string) => adminDb.collection(HR.payrollVaults).doc(v
 const membersCol = (vaultId: string) => vaultRef(vaultId).collection('members');
 const runsCol = (vaultId: string) => vaultRef(vaultId).collection('runs');
 const draftsCol = (vaultId: string) => vaultRef(vaultId).collection('drafts');
+const paymentsCol = (vaultId: string) => vaultRef(vaultId).collection('payments');
 const masterRef = (vaultId: string) => vaultRef(vaultId).collection('master').doc('current');
 const slipMonthsCol = (vaultId: string, employeeId: string) =>
   vaultRef(vaultId).collection('employees').doc(employeeId).collection('months');
@@ -330,6 +334,40 @@ export async function putDraft(
     const snap = await tx.get(ref);
     const current = snap.exists ? (snap.get('version') as number) ?? 1 : 0;
     if (current !== expectedVersion) throw new Error('DRAFT_CHANGED');
+    tx.set(ref, {
+      box,
+      sizeBytes,
+      version: current + 1,
+      updatedByEmail: by.email,
+      updatedByUid: by.uid,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return current + 1;
+  });
+}
+
+// ─── One-off payments ────────────────────────────────────────────────────────
+
+export async function getPayments(vaultId: string, months: string[]): Promise<PayrollPaymentsBox[]> {
+  if (!months.length) return [];
+  const snaps = await adminDb.getAll(...months.map((m) => paymentsCol(vaultId).doc(m)));
+  return snaps.filter((s) => s.exists).map((s) => toDraft(s.id, s.data()!));
+}
+
+/** Saves a month's payments only if nobody saved over the version the caller started from. */
+export async function putPayments(
+  vaultId: string,
+  month: string,
+  box: SealedBox,
+  sizeBytes: number,
+  expectedVersion: number,
+  by: Who,
+): Promise<number> {
+  return adminDb.runTransaction(async (tx) => {
+    const ref = paymentsCol(vaultId).doc(month);
+    const snap = await tx.get(ref);
+    const current = snap.exists ? (snap.get('version') as number) ?? 1 : 0;
+    if (current !== expectedVersion) throw new Error('PAYMENTS_CHANGED');
     tx.set(ref, {
       box,
       sizeBytes,

@@ -41,6 +41,7 @@ import { RecoveryKeySheet } from './recovery-key-sheet';
 import { RunViewer } from './run-viewer';
 import { UploadPanel } from './upload-panel';
 import { PreparePanel } from './prepare-panel';
+import { PaymentsPanel } from './payments-panel';
 import { MembersPanel } from './members-panel';
 
 /** Locks after this long without a click, key press or scroll. */
@@ -57,7 +58,7 @@ interface Props {
   directory: PayrollEmployeeRef[];
 }
 
-type Tab = 'payroll' | 'prepare' | 'upload' | 'access';
+type Tab = 'payroll' | 'prepare' | 'payments' | 'upload' | 'access';
 
 /** Waiting to show the user their new recovery key before the vault is saved. */
 interface PendingCreation {
@@ -526,6 +527,7 @@ export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }
             [
               ['payroll', 'Payroll'],
               ['prepare', 'Prepare payroll'],
+              ['payments', 'Make payment'],
               ['upload', 'Upload CSV'],
               ['access', 'Who has access'],
             ] as const
@@ -581,6 +583,7 @@ export function PayrollVaultApp({ vaultId, me, vault, members, runs, directory }
             }}
           />
         )}
+        {tab === 'payments' && <PaymentsPanel vaultKey={vaultKey} vaultId={vaultId} directory={directory} me={me} />}
         {tab === 'upload' && (
           <UploadPanel
             vaultKey={vaultKey}

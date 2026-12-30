@@ -19,9 +19,11 @@ import {
   getDraftBefore,
   getMaster,
   getMember,
+  getPayments,
   getRun,
   putDraft,
   putMaster,
+  putPayments,
   getVault,
   listPayslipKeys,
   listSlips,
@@ -37,6 +39,7 @@ import {
   MONTH_RE,
   type PayrollDraftBox,
   type PayrollMasterBox,
+  type PayrollPaymentsBox,
   type PayrollRun,
   type PayslipKeyPublic,
   type PayslipMonth,
@@ -135,6 +138,7 @@ const MESSAGES: Record<string, string> = {
   STALE_REQUEST: 'Their request changed since this page loaded. Reload and compare the new safety code.',
   LAST_MEMBER: "You can't remove the last person who can open the vault.",
   DRAFT_CHANGED: 'Someone else saved this while you were editing. Reload to see their version.',
+  PAYMENTS_CHANGED: 'Someone else changed these payments just now. Try again.',
   MASTER_CHANGED: 'Someone else updated the salary master just now. Try again.',
 };
 
@@ -395,6 +399,35 @@ export async function savePayrollDraftAction(input: unknown): Promise<PayrollAct
       .parse(input);
     const version = await putDraft(vaultId, p.month, p.box, p.sizeBytes, p.expectedVersion, who(user));
     await audit(user, 'payroll.draft_save', p.month, { version, sizeBytes: p.sizeBytes });
+    return { version };
+  });
+}
+
+/** One-off payments for the given months — sealed; only vault members can open them. */
+export async function getPaymentsAction(input: unknown): Promise<PayrollActionResult<PayrollPaymentsBox[]>> {
+  return run(async () => {
+    const { vaultId } = await activeMember();
+    const p = z.object({ months: z.array(month).max(12) }).strict().parse(input);
+    return getPayments(vaultId, p.months);
+  });
+}
+
+export async function savePaymentsAction(input: unknown): Promise<PayrollActionResult<{ version: number }>> {
+  return run(async () => {
+    const { user, vaultId } = await activeMember();
+    const p = z
+      .object({
+        month,
+        box: sealedBox,
+        sizeBytes: z.number().int().positive().max(1_000_000),
+        expectedVersion: z.number().int().min(0),
+        change: z.enum(['add', 'import', 'edit', 'delete', 'paid', 'unpaid']),
+        count: z.number().int().min(0).max(10_000),
+      })
+      .strict()
+      .parse(input);
+    const version = await putPayments(vaultId, p.month, p.box, p.sizeBytes, p.expectedVersion, who(user));
+    await audit(user, 'payroll.payments_save', p.month, { version, change: p.change, count: p.count });
     return { version };
   });
 }

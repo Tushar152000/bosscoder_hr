@@ -21,6 +21,7 @@
 
 import { buildMatcher, detectColumns, parseAmount } from './csv';
 import type { PayrollEmployeeRef } from './types';
+import { computeTds, taxYearOf, type TdsBreakdown } from './tax';
 
 export type PayKind = 'full-time' | 'intern' | 'contractor';
 
@@ -59,8 +60,21 @@ export interface DraftRow {
    * Absent means PF is on.
    */
   noPf?: boolean;
-  /** Full-time only; for interns TDS is worked out from the invoice. */
+  /**
+   * Full-time: worked out each month (new tax regime) unless `tdsOverride` is set or they're on the
+   * old regime — then this amount is used. Interns: 2% of the invoice, always worked out.
+   */
   tds: number;
+  /** 'old' = TDS is entered by hand (declarations aren't modelled). Absent = new regime. */
+  taxRegime?: 'new' | 'old';
+  /** HR typed (or imported) this month's TDS instead of the calculated one. Not carried forward. */
+  tdsOverride?: boolean;
+  /** Taxable salary paid, and TDS deducted, earlier in this tax year (from the salary master). */
+  ytdSalary?: number;
+  ytdTds?: number;
+  /** Taxable one-off payments already made this month (Make payment), and their TDS. Not part of this month's pay. */
+  offSalary?: number;
+  offTds?: number;
   assetDeduction: number;
   advance: number;
   note: string;
@@ -84,10 +98,17 @@ export interface RowResult {
   pfEmployee: number;
   pfEmployer: number;
   tds: number;
+  /** How TDS was worked out, when the dashboard calculated it. */
+  tdsCalc: TdsBreakdown | null;
   totalDeductions: number;
   net: number;
   /** Interns only. */
   invoice: number | null;
+}
+
+/** Whether the dashboard works out this person's TDS (new regime, full-time, not typed in by HR). */
+export function tdsIsCalculated(row: Pick<DraftRow, 'kind' | 'taxRegime' | 'tdsOverride'>): boolean {
+  return row.kind === 'full-time' && row.taxRegime !== 'old' && !row.tdsOverride;
 }
 
 export const ADDITIONAL_TYPES = ['Bonus', 'Reimbursement', 'Allowance', 'Phone reimbursement', 'Arrears', 'Other'];
@@ -166,6 +187,7 @@ export function computeRow(row: DraftRow, month: string): RowResult {
       pfEmployee: 0,
       pfEmployer: 0,
       tds,
+      tdsCalc: null,
       totalDeductions,
       net: gross - totalDeductions,
       invoice,
@@ -174,7 +196,19 @@ export function computeRow(row: DraftRow, month: string): RowResult {
 
   const gross = prorated + row.incentive + row.additional + row.referral;
   const pf = pfFor(row, paidDays, dim);
-  const totalDeductions = pf.employee + row.tds + row.assetDeduction + row.advance;
+  const reimb = isReimbursement(row.additionalType) ? row.additional : 0;
+  const tdsCalc = tdsIsCalculated(row)
+    ? computeTds({
+        month,
+        fixedPay: row.fixedPay,
+        regularThisMonth: prorated,
+        oneOffThisMonth: row.incentive + row.referral + (row.additional - reimb),
+        salarySoFar: (row.ytdSalary ?? 0) + (row.offSalary ?? 0),
+        tdsSoFar: (row.ytdTds ?? 0) + (row.offTds ?? 0),
+      })
+    : null;
+  const tds = tdsCalc ? tdsCalc.tds : row.tds;
+  const totalDeductions = pf.employee + tds + row.assetDeduction + row.advance;
   return {
     daysInMonth: dim,
     paidDays,
@@ -184,7 +218,8 @@ export function computeRow(row: DraftRow, month: string): RowResult {
     pfTotal: pf.total,
     pfEmployee: pf.employee,
     pfEmployer: pf.employer,
-    tds: row.tds,
+    tds,
+    tdsCalc,
     totalDeductions,
     net: gross - totalDeductions,
     invoice: null,
@@ -193,14 +228,22 @@ export function computeRow(row: DraftRow, month: string): RowResult {
 
 /** What carries from one month to the next. */
 /** What stays the same month to month — the salary master holds these. */
-export type CarryForward = Pick<DraftRow, 'fixedPay' | 'pfMonthly' | 'tds' | 'noPf'>;
-export const STANDING_FIELDS = ['fixedPay', 'pfMonthly', 'tds', 'noPf'] as const;
+export type CarryForward = Pick<DraftRow, 'fixedPay' | 'pfMonthly' | 'tds' | 'noPf' | 'taxRegime'>;
+export const STANDING_FIELDS = ['fixedPay', 'pfMonthly', 'tds', 'noPf', 'taxRegime'] as const;
+
+/** Each person's running total for the tax year, so TDS can be spread over the months left. */
+export interface TaxLedger {
+  /** From HR's sheet: taxable salary paid and TDS deducted this tax year before month `before`. */
+  opening?: { year: number; before: string; salary: number; tds: number };
+  /** Months finalised in the dashboard: taxable salary paid and TDS deducted. */
+  paid: Record<string, { salary: number; tds: number }>;
+}
 
 /** The salary master: each person's standing pay details, kept encrypted in the vault. */
 export interface SalaryMaster {
   v: 1;
   /** `fromMonth`: the pay month these details came from — a sheet dropped on it, or it being finalised. */
-  people: Record<string, Partial<CarryForward> & { fromMonth: string; updatedAt: number }>;
+  people: Record<string, Partial<CarryForward> & { fromMonth?: string; updatedAt: number; tax?: TaxLedger }>;
 }
 
 /**
@@ -216,7 +259,7 @@ export function mergeMaster(
   const people = { ...(master?.people ?? {}) };
   let changed = 0;
   for (const [id, patch] of patches) {
-    if (people[id] && people[id].fromMonth > month) continue;
+    if (people[id]?.fromMonth && people[id].fromMonth! > month) continue;
     const clean = Object.fromEntries(
       Object.entries(patch).filter(([k, v]) => (STANDING_FIELDS as readonly string[]).includes(k) && v !== undefined),
     );
@@ -231,11 +274,66 @@ export function mergeMaster(
 export function masterFor(master: SalaryMaster | null, month: string): Map<string, Partial<CarryForward>> {
   const out = new Map<string, Partial<CarryForward>>();
   for (const [id, p] of Object.entries(master?.people ?? {})) {
-    if (p.fromMonth > month) continue;
-    const { fromMonth: _f, updatedAt: _u, ...rest } = p;
+    if (!p.fromMonth || p.fromMonth > month) continue;
+    const { fromMonth: _f, updatedAt: _u, tax: _t, ...rest } = p;
     out.set(id, rest);
   }
   return out;
+}
+
+/** Taxable salary paid and TDS deducted earlier in `month`'s tax year, before `month`. */
+export function ytdFor(master: SalaryMaster | null, employeeId: string, month: string): { ytdSalary: number; ytdTds: number } {
+  const ledger = master?.people[employeeId]?.tax;
+  if (!ledger) return { ytdSalary: 0, ytdTds: 0 };
+  const year = taxYearOf(month);
+  const opening = ledger.opening && ledger.opening.year === year && ledger.opening.before <= month ? ledger.opening : null;
+  const from = opening ? opening.before : `${year}-04`;
+  let ytdSalary = opening?.salary ?? 0;
+  let ytdTds = opening?.tds ?? 0;
+  for (const [m, v] of Object.entries(ledger.paid ?? {})) {
+    if (m >= from && m < month && taxYearOf(m) === year) {
+      ytdSalary += v.salary;
+      ytdTds += v.tds;
+    }
+  }
+  return { ytdSalary, ytdTds };
+}
+
+/** HR's year-to-date figures from a sheet dropped on `month` (they cover the months before it). */
+export function recordOpening(
+  master: SalaryMaster,
+  openings: Map<string, { salary?: number; tds?: number }>,
+  month: string,
+  at = Date.now(),
+): { master: SalaryMaster; changed: number } {
+  const people = { ...master.people };
+  const year = taxYearOf(month);
+  let changed = 0;
+  for (const [id, o] of openings) {
+    if (o.salary === undefined && o.tds === undefined) continue;
+    const p = people[id] ?? { updatedAt: at };
+    const prev = p.tax?.opening?.year === year ? p.tax.opening : undefined;
+    const opening = { year, before: month, salary: o.salary ?? prev?.salary ?? 0, tds: o.tds ?? prev?.tds ?? 0 };
+    people[id] = { ...p, tax: { paid: p.tax?.paid ?? {}, opening }, updatedAt: at };
+    changed++;
+  }
+  return { master: { v: 1, people }, changed };
+}
+
+/** A finalised month's taxable salary and TDS, per full-time person, into the running totals. */
+export function recordPaid(master: SalaryMaster, rows: DraftRow[], month: string, at = Date.now()): { master: SalaryMaster; changed: number } {
+  const people = { ...master.people };
+  let changed = 0;
+  for (const row of rows) {
+    if (row.skip || row.kind !== 'full-time') continue;
+    const r = computeRow(row, month);
+    const reimb = isReimbursement(row.additionalType) ? row.additional : 0;
+    const p = people[row.employeeId] ?? { updatedAt: at };
+    const paid = { ...(p.tax?.paid ?? {}), [month]: { salary: r.gross - reimb, tds: r.tds } };
+    people[row.employeeId] = { ...p, tax: { ...p.tax, paid }, updatedAt: at };
+    changed++;
+  }
+  return { master: { v: 1, people }, changed };
 }
 
 /** The standing details of a month's rows (for the master, after a month is finalised). */
@@ -243,7 +341,10 @@ export function standingOf(rows: DraftRow[]): Map<string, Partial<CarryForward>>
   return new Map(
     rows
       .filter((r) => !r.skip)
-      .map((r) => [r.employeeId, { fixedPay: r.fixedPay, pfMonthly: r.pfMonthly, tds: r.tds, noPf: !!r.noPf }]),
+      .map((r) => [
+        r.employeeId,
+        { fixedPay: r.fixedPay, pfMonthly: r.pfMonthly, tds: r.tds, noPf: !!r.noPf, taxRegime: r.taxRegime ?? 'new' },
+      ]),
   );
 }
 
@@ -269,6 +370,7 @@ export function newRow(month: string, ref: PayrollEmployeeRef, previous?: CarryF
     pfMonthly: kind === 'intern' ? 0 : (previous?.pfMonthly ?? 0),
     tds: kind === 'intern' ? 0 : (previous?.tds ?? 0),
     ...(kind !== 'intern' && previous?.noPf ? { noPf: true } : {}),
+    ...(kind !== 'intern' && previous?.taxRegime === 'old' ? { taxRegime: 'old' as const } : {}),
     assetDeduction: 0,
     advance: 0,
     note: '',
@@ -301,7 +403,7 @@ export function carryFromRegister(
   const pfFlag = find(PF_FLAG_HEADER);
   const pfEe = find(/\bpf\b|provident/i, /employer|applicable|includ|enrol|opt|monthly|total|amount/i);
   const pfEr = find(/(\bpf\b|provident).*employer|employer.*(\bpf\b|provident)/i);
-  const tds = find(/^tds$|\btds\b|income\s*tax/i, /top-?up/i);
+  const tds = find(/^tds$|\btds\b|income\s*tax/i, /top-?up|ytd|year|so\s*far|regime/i);
   const num = (row: string[], i: number) => (i >= 0 ? (parseAmount(row[i] ?? '') ?? 0) : 0);
 
   const out = new Map<string, CarryForward>();
@@ -416,10 +518,13 @@ export function draftToSheet(draft: PayrollDraft, kinds?: PayKind[]): { headers:
 
 // ─── HR's own sheet: import into the table, or download a template ───────────
 
-type ImportField = Exclude<keyof DraftRow, 'employeeId' | 'employeeCode' | 'name' | 'email' | 'department' | 'designation' | 'kind' | 'skip' | 'notEmployedDays' | 'noPf'>;
+type ImportField = Exclude<keyof DraftRow, 'employeeId' | 'employeeCode' | 'name' | 'email' | 'department' | 'designation' | 'kind' | 'skip' | 'notEmployedDays' | 'noPf' | 'taxRegime' | 'tdsOverride' | 'ytdSalary' | 'ytdTds' | 'offSalary' | 'offTds'>;
 
 /** Monthly PF (employee + company together): "PF", "PF Monthly", "Monthly PF", "PF Amount", "Total PF"… */
 const PF_MONTHLY_HEADER = /^(monthly\s*pf|total\s*pf|pf(\s*(monthly|amount|total|per\s*month|\/\s*month))?(\s*\(.*\))?|provident\s*fund)$/i;
+const REGIME_HEADER = /^(income\s*)?tax\s*regime$|^regime$/i;
+const YTD_SALARY_HEADER = /^(ytd|year[-\s]*to[-\s]*date)\s*(taxable\s*)?(salary|gross|income|pay)$|^(taxable\s*)?salary\s*paid\s*(so\s*far|this\s*year)$/i;
+const YTD_TDS_HEADER = /^(ytd|year[-\s]*to[-\s]*date)\s*(tds|tax|income\s*tax)$|^tds\s*(deducted\s*)?(so\s*far|this\s*year)$/i;
 const PF_FLAG_HEADER = /^pf\s*(applicable|included|enrolled|opted\s*in|deducted)\??$|^(has|include|includes)\s*pf\??$/i;
 
 function parseYesNo(raw: string): boolean | null {
@@ -442,7 +547,7 @@ const IMPORT_FIELDS: { field: ImportField; label: string; re: RegExp; not?: RegE
   { field: 'additionalType', label: 'Additional type', re: /additional\s*type|payment\s*type|type\s*of\s*(payment|additional)/i },
   { field: 'referral', label: 'Referral bonus', re: /referral/i },
   { field: 'pfMonthly', label: 'PF per month', re: PF_MONTHLY_HEADER },
-  { field: 'tds', label: 'TDS', re: /^tds$|\btds\b|income\s*tax/i, not: /top-?up|gross/i },
+  { field: 'tds', label: 'TDS', re: /^tds$|\btds\b|income\s*tax|tax\s*deducted\s*at\s*source/i, not: /top-?up|gross|ytd|year|so\s*far|regime/i },
   { field: 'assetDeduction', label: 'Asset deduction', re: /asset/i },
   { field: 'advance', label: 'Advance salary', re: /advance/i },
   { field: 'note', label: 'Note', re: /^(note|notes|remarks?|comments?)$/i },
@@ -474,6 +579,10 @@ export function importSheet(draft: PayrollDraft, headers: string[], csvRows: str
         headers.findIndex((h, i) => !used.has(i) && /(\bpf\b|provident).*employer|employer.*(\bpf\b|provident)/i.test(h)),
       ].filter((i) => i >= 0);
   pfHalves.forEach((i) => used.add(i));
+  const regimeCol = headers.findIndex((h, i) => !used.has(i) && REGIME_HEADER.test(h.trim()));
+  const ytdSalaryCol = headers.findIndex((h, i) => !used.has(i) && YTD_SALARY_HEADER.test(h.trim()));
+  const ytdTdsCol = headers.findIndex((h, i) => !used.has(i) && YTD_TDS_HEADER.test(h.trim()));
+  const openings = new Map<string, { salary?: number; tds?: number }>();
   // "PF Applicable: Yes / No" switches PF on or off for that person.
   const pfFlagCol = headers.findIndex((h, i) => !used.has(i) && PF_FLAG_HEADER.test(h.trim()));
   const paidDaysCol = found.some((f) => f.field === 'lopDays')
@@ -511,6 +620,27 @@ export function importSheet(draft: PayrollDraft, headers: string[], csvRows: str
       const flag = parseYesNo(row[pfFlagCol] ?? '');
       if (flag !== null) patch.noPf = !flag;
     }
+    if (regimeCol >= 0 && current.kind !== 'intern') {
+      const v = (row[regimeCol] ?? '').trim().toLowerCase();
+      if (/^old/.test(v)) patch.taxRegime = 'old';
+      else if (/^new/.test(v)) patch.taxRegime = 'new';
+    }
+    // A TDS amount from the sheet (e.g. Razorpay's) replaces the calculated TDS for this month.
+    if (patch.tds !== undefined && current.kind === 'full-time' && (patch.taxRegime ?? current.taxRegime) !== 'old') {
+      patch.tdsOverride = true;
+    }
+    if (current.kind === 'full-time') {
+      const o: { salary?: number; tds?: number } = {};
+      const sal = ytdSalaryCol >= 0 ? parseAmount((row[ytdSalaryCol] ?? '').trim()) : null;
+      const tdsSoFar = ytdTdsCol >= 0 ? parseAmount((row[ytdTdsCol] ?? '').trim()) : null;
+      if (sal !== null && sal >= 0) o.salary = Math.round(sal);
+      if (tdsSoFar !== null && tdsSoFar >= 0) o.tds = Math.round(tdsSoFar);
+      if (o.salary !== undefined || o.tds !== undefined) {
+        openings.set(ref.employeeId, { ...(openings.get(ref.employeeId) ?? {}), ...o });
+        if (o.salary !== undefined) patch.ytdSalary = o.salary;
+        if (o.tds !== undefined) patch.ytdTds = o.tds;
+      }
+    }
     if (paidDaysCol >= 0) {
       const paid = parseAmount(row[paidDaysCol] ?? '');
       if (paid !== null) patch.lopDays = Math.max(0, daysInMonth(draft.month) - current.notEmployedDays - paid);
@@ -522,6 +652,9 @@ export function importSheet(draft: PayrollDraft, headers: string[], csvRows: str
   const labels = found.map((f) => f.label);
   if (pfHalves.length) labels.push('PF (employee + employer → per month)');
   if (pfFlagCol >= 0) labels.push('PF applicable');
+  if (regimeCol >= 0) labels.push('Tax regime');
+  if (ytdSalaryCol >= 0) labels.push('Salary paid this year');
+  if (ytdTdsCol >= 0) labels.push('TDS deducted this year');
   if (paidDaysCol >= 0) labels.push('Paid days → LOP');
   // Fixed salary, PF and TDS from the sheet also go into the salary master, for the months after.
   const standing = new Map<string, Partial<CarryForward>>();
@@ -529,7 +662,8 @@ export function importSheet(draft: PayrollDraft, headers: string[], csvRows: str
     const keep = Object.fromEntries(Object.entries(patch).filter(([k]) => (STANDING_FIELDS as readonly string[]).includes(k)));
     if (Object.keys(keep).length) standing.set(id, keep);
   }
-  return { rows, updated: changes.size, columns: labels, unmatched, notOnPayroll, standing };
+  const tdsTyped = [...changes.values()].filter((p) => p.tdsOverride).length;
+  return { rows, updated: changes.size, columns: labels, unmatched, notOnPayroll, standing, openings, tdsTyped };
 }
 
 export const TEMPLATE_HEADERS = [
@@ -546,7 +680,10 @@ export const TEMPLATE_HEADERS = [
   'Referral Bonus',
   'PF Applicable',
   'PF Monthly',
+  'Tax Regime',
   'TDS',
+  'YTD Salary',
+  'YTD TDS',
   'Asset Deduction',
   'Advance Salary',
   'Note',
@@ -573,7 +710,11 @@ export function draftTemplate(draft: PayrollDraft): { headers: string[]; rows: s
         n(r.referral),
         r.kind === 'intern' ? '' : r.noPf ? 'No' : 'Yes',
         r.kind === 'intern' ? '' : n(r.pfMonthly),
-        r.kind === 'intern' ? '' : n(r.tds),
+        r.kind === 'full-time' ? (r.taxRegime === 'old' ? 'Old' : 'New') : '',
+        // Blank TDS = worked out by the dashboard; a number replaces it for the month.
+        r.kind === 'intern' || tdsIsCalculated(r) ? '' : n(r.tds),
+        r.kind === 'full-time' ? n(r.ytdSalary ?? 0) : '',
+        r.kind === 'full-time' ? n(r.ytdTds ?? 0) : '',
         n(r.assetDeduction),
         n(r.advance),
         r.note,

@@ -33,6 +33,20 @@ printed recovery key ──HKDF──► a second copy of the vault key
   `delete`, `member_request`, `member_approve`, `member_remove`,
   `member_recover`, `recovery_rotate`.
 
+## Make payment
+
+One-off payments between payrolls (reimbursement, bonus, arrears, anything typed),
+one sealed box per month at `payments/{YYYY-MM}`. Code: `src/lib/payroll/payments.ts`
+and `src/components/payroll/payments-panel.tsx`.
+
+- It keeps the record and works out TDS. The money is sent from Razorpay.
+- Reimbursements and salary advances have no TDS. Interns are grossed up for 2%.
+  Full-time new regime: the extra tax the payment causes, at most 31.2% of it; the
+  rest is spread by the monthly payroll. Old regime and contractors: HR types it.
+- Only payments marked as paid count in Prepare payroll's TDS. They are read from
+  the payments boxes each time, never copied into the salary master.
+- They don't show in employees' My Pay.
+
 ## Environments
 
 | Where | Vault id | Notes |
